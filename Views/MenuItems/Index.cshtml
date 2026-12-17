@@ -1,0 +1,489 @@
+@model MenuItemListViewModel
+@{
+    ViewData["Title"] = "Menu";
+    var startRecord = Model.TotalCount == 0 ? 0 : ((Model.CurrentPage - 1) * Model.PageSize) + 1;
+    var endRecord = Math.Min(Model.CurrentPage * Model.PageSize, Model.TotalCount);
+    var canReorder = Model.Sort == "order" && string.IsNullOrWhiteSpace(Model.SearchTerm);
+}
+
+<div class="surface-card p-3 mb-4">
+    <form asp-action="Index" method="get" class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input type="text" name="searchTerm" value="@Model.SearchTerm" class="form-control" placeholder="Search dish name or description..." />
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <select name="categoryId" class="form-select" onchange="this.form.submit()">
+                <option value="">All Categories</option>
+                @foreach (var cat in Model.Categories)
+                {
+                    <option value="@cat.Id" selected="@(Model.CategoryId == cat.Id)">@cat.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <select name="sort" class="form-select" onchange="this.form.submit()">
+                <option value="order" selected="@(Model.Sort == "order")">Display Order</option>
+                <option value="category" selected="@(Model.Sort == "category")">Category Order</option>
+                <option value="name_asc" selected="@(Model.Sort == "name_asc")">Name (A–Z)</option>
+                <option value="name_desc" selected="@(Model.Sort == "name_desc")">Name (Z–A)</option>
+                <option value="price_asc" selected="@(Model.Sort == "price_asc")">Price: Low to High</option>
+                <option value="price_desc" selected="@(Model.Sort == "price_desc")">Price: High to Low</option>
+            </select>
+        </div>
+        <div class="col-md-4 d-flex align-items-center gap-2">
+            <button type="submit" class="btn btn-outline-hairline">Filter</button>
+            <a asp-action="Index" class="btn btn-outline-hairline">Reset</a>
+            <button type="button" class="btn btn-mono ms-auto" data-bs-toggle="modal" data-bs-target="#createMenuModal">
+                + Add Menu Item
+            </button>
+        </div>
+    </form>
+</div>
+
+@if (!Model.Items.Any())
+{
+    <div class="surface-card p-5 text-center text-muted mb-4">
+        No menu items match your filter.
+    </div>
+}
+else
+{
+    <div class="category-grid mb-4" id="menuGrid" data-reorderable="@(canReorder ? "true" : "false")" data-reorder-url="@Url.Action("Reorder", "MenuItems")">
+        @Html.AntiForgeryToken()
+        @{
+            var itemsList = Model.Items;
+        }
+        @for (var i = 0; i < itemsList.Count; i++)
+        {
+            var item = itemsList[i];
+            var imgSrc = string.IsNullOrWhiteSpace(item.ImageUrl) ? "/images/menu/placeholder.svg" : item.ImageUrl;
+            var isFirstOverall = Model.CurrentPage == 1 && i == 0;
+            var isLastOverall = Model.CurrentPage >= Model.TotalPages && i == itemsList.Count - 1;
+            <div class="surface-card surface-pad menu-card d-flex flex-column justify-content-between"
+                 data-id="@item.Id"
+                 draggable="@(canReorder ? "true" : "false")">
+                <div>
+                    <div class="d-flex align-items-start gap-3 mb-2">
+                        <img src="@imgSrc" alt="@item.Name" class="menu-thumb" />
+                        <div class="flex-grow-1" style="min-width: 0;">
+                            <div class="d-flex align-items-start justify-content-between gap-2">
+                                <div class="fw-semibold text-truncate">@item.Name</div>
+                                <span class="fw-semibold num">@item.Price.ToString("C2")</span>
+                            </div>
+                            <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
+                                <span class="small text-muted">@(item.Category?.Name ?? "Uncategorized")</span>
+                                <span class="status-label" style="font-size: 12px;">
+                                    <span class="status-dot @(item.IsAvailable ? "dot-green" : "dot-red")"></span>
+                                    @(item.IsAvailable ? "Available" : "Unavailable")
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="small text-muted mb-3">
+                        @(string.IsNullOrWhiteSpace(item.Description) ? "No description" : item.Description)
+                    </p>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-end gap-1 pt-3 border-top">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-hairline"
+                            data-bs-toggle="modal"
+                            data-bs-target="#recipeMenuModal"
+                            data-id="@item.Id">
+                        Recipe
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-hairline"
+                            data-bs-toggle="modal"
+                            data-bs-target="#editMenuModal"
+                            data-id="@item.Id"
+                            data-name="@item.Name"
+                            data-desc="@(item.Description ?? "")"
+                            data-price="@item.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                            data-cat="@item.CategoryId"
+                            data-avail="@(item.IsAvailable ? "true" : "false")"
+                            data-img="@imgSrc">
+                        Edit
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-hairline text-danger"
+                            data-bs-toggle="modal"
+                            data-bs-target="#deleteMenuModal"
+                            data-id="@item.Id"
+                            data-name="@item.Name">
+                        Delete
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (Model.TotalCount > 0)
+{
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
+        <div>Showing <strong class="text-dark num">@startRecord</strong> to <strong class="text-dark num">@endRecord</strong> of <strong class="text-dark num">@Model.TotalCount</strong> records</div>
+        @if (Model.TotalPages > 1)
+        {
+            <nav>
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                        <a class="page-link text-dark" asp-action="Index" asp-route-searchTerm="@Model.SearchTerm" asp-route-categoryId="@Model.CategoryId" asp-route-sort="@Model.Sort" asp-route-page="@(Model.CurrentPage - 1)">Previous</a>
+                    </li>
+                    @for (var p = 1; p <= Model.TotalPages; p++)
+                    {
+                        <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
+                            <a class="page-link @(p == Model.CurrentPage ? "bg-dark border-dark text-white" : "text-dark")" asp-action="Index" asp-route-searchTerm="@Model.SearchTerm" asp-route-categoryId="@Model.CategoryId" asp-route-sort="@Model.Sort" asp-route-page="@p">@p</a>
+                        </li>
+                    }
+                    <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
+                        <a class="page-link text-dark" asp-action="Index" asp-route-searchTerm="@Model.SearchTerm" asp-route-categoryId="@Model.CategoryId" asp-route-sort="@Model.Sort" asp-route-page="@(Model.CurrentPage + 1)">Next</a>
+                    </li>
+                </ul>
+            </nav>
+        }
+    </div>
+}
+
+<!-- Create Menu Item Modal -->
+<div class="modal fade" id="createMenuModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="Create" method="post" enctype="multipart/form-data">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold">Add Menu Item</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="createMenuName" class="form-label">Item Name</label>
+                        <input type="text" id="createMenuName" name="Name" class="form-control" maxlength="120" placeholder="e.g., Classic Cheeseburger" required />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="createMenuCat" class="form-label">Category</label>
+                            <select id="createMenuCat" name="CategoryId" class="form-select" required>
+                                <option value="">-- Select --</option>
+                                @foreach (var cat in Model.Categories)
+                                {
+                                    <option value="@cat.Id">@cat.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label for="createMenuPrice" class="form-label">Price ($)</label>
+                            <input type="number" id="createMenuPrice" name="Price" class="form-control num" step="0.01" min="0.01" max="9999.99" placeholder="0.00" required />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="createMenuDesc" class="form-label">Description</label>
+                        <textarea id="createMenuDesc" name="Description" class="form-control" rows="2" maxlength="500" placeholder="Optional description"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="createMenuFile" class="form-label">Dish Photo (optional)</label>
+                        <input type="file" id="createMenuFile" name="ImageFile" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.gif" />
+                    </div>
+                    <div class="form-check form-switch">
+                        <input type="checkbox" id="createMenuAvail" name="IsAvailable" value="true" class="form-check-input" checked />
+                        <input type="hidden" name="IsAvailable" value="false" />
+                        <label for="createMenuAvail" class="form-check-label small">Available for Ordering</label>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-mono">Save Item</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Menu Item Modal -->
+<div class="modal fade" id="editMenuModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="Edit" method="post" enctype="multipart/form-data">
+                <input type="hidden" id="editMenuId" name="Id" />
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold">Edit Menu Item</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="editMenuName" class="form-label">Item Name</label>
+                        <input type="text" id="editMenuName" name="Name" class="form-control" maxlength="120" required />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="editMenuCat" class="form-label">Category</label>
+                            <select id="editMenuCat" name="CategoryId" class="form-select" required>
+                                @foreach (var cat in Model.Categories)
+                                {
+                                    <option value="@cat.Id">@cat.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label for="editMenuPrice" class="form-label">Price ($)</label>
+                            <input type="number" id="editMenuPrice" name="Price" class="form-control num" step="0.01" min="0.01" max="9999.99" required />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editMenuDesc" class="form-label">Description</label>
+                        <textarea id="editMenuDesc" name="Description" class="form-control" rows="2" maxlength="500"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editMenuFile" class="form-label">Replace Photo (optional)</label>
+                        <input type="file" id="editMenuFile" name="ImageFile" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.gif" />
+                    </div>
+                    <div class="form-check form-switch">
+                        <input type="checkbox" id="editMenuAvail" name="IsAvailable" value="true" class="form-check-input" />
+                        <input type="hidden" name="IsAvailable" value="false" />
+                        <label for="editMenuAvail" class="form-check-label small">Available for Ordering</label>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-mono">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Menu Item Modal -->
+<div class="modal fade" id="deleteMenuModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="Delete" method="post">
+                <input type="hidden" id="deleteMenuId" name="id" />
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold text-danger">Delete Menu Item</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-0">Are you sure you want to delete <strong class="text-dark" id="deleteMenuName"></strong>?</p>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-mono">Confirm Delete</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Recipe Popup Modal -->
+<div class="modal fade" id="recipeMenuModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 560px;">
+        <div class="modal-content surface-card border">
+            <div class="modal-header border-bottom">
+                <div>
+                    <h5 class="modal-title h6 fw-semibold mb-0" id="recipeTitle">Recipe</h5>
+                    <div class="small text-muted" id="recipeSubtitle"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-4">
+                    <div class="small fw-semibold text-muted text-uppercase mb-2">Ingredients (per 1 unit sold)</div>
+
+                    <div id="recipeRemoveConfirmBox" class="d-none p-2 mb-2 rounded-2 d-flex align-items-center justify-content-between gap-2" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
+                        <span class="small text-danger">Remove <strong id="recipeRemoveName"></strong> from this recipe?</span>
+                        <div class="d-flex gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-hairline" onclick="cancelRemoveRecipeIng()">Cancel</button>
+                            <button type="button" class="btn btn-sm btn-mono" onclick="confirmRemoveRecipeIng()">Confirm Remove</button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive border rounded-2">
+                        <table class="clean-table">
+                            <thead>
+                                <tr>
+                                    <th>Ingredient</th>
+                                    <th class="text-end">Required</th>
+                                    <th class="text-end">In Stock</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recipeIngredientsBody">
+                                <tr><td colspan="4" class="text-center py-3 text-muted">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                @{
+                    var allInvItems = ViewBag.InventoryItems as List<InventoryItem> ?? new List<InventoryItem>();
+                    var invCategories = allInvItems.Select(x => x.Category).Distinct().OrderBy(x => x).ToList();
+                }
+                <form id="recipeAddForm" class="row g-2 align-items-end">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" id="recipeMenuItemId" name="menuItemId" />
+                    <div class="col-sm-4">
+                        <label for="recipeCatSelect" class="form-label">Category</label>
+                        <select id="recipeCatSelect" class="form-select" required>
+                            <option value="">-- Select Category --</option>
+                            @foreach (var catName in invCategories)
+                            {
+                                <option value="@catName">@catName</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <label for="recipeInvSelect" class="form-label">Ingredient</label>
+                        <select id="recipeInvSelect" name="inventoryItemId" class="form-select" disabled required>
+                            <option value="">-- Select Category First --</option>
+                            @foreach (var inv in allInvItems)
+                            {
+                                <option value="@inv.Id" data-category="@inv.Category">@inv.Name (@inv.Unit)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-2">
+                        <label for="recipeQtyInput" class="form-label">Qty</label>
+                        <input type="number" id="recipeQtyInput" name="quantityRequired" class="form-control num" step="0.001" min="0.001" placeholder="1" required />
+                    </div>
+                    <div class="col-sm-2">
+                        <button type="submit" id="recipeSaveBtn" class="btn btn-mono w-100">Save</button>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let pendingRemove = null;
+        const allRecipeInvOptions = Array.from(document.querySelectorAll('#recipeInvSelect option[data-category]'))
+            .map(opt => ({ value: opt.value, text: opt.textContent, category: opt.getAttribute("data-category") }));
+
+        function filterRecipeIngredientsByCategory(category, selectedInvId = "") {
+            const invSelect = document.getElementById("recipeInvSelect");
+            if (!category) {
+                invSelect.innerHTML = '<option value="">-- Select Category First --</option>';
+                invSelect.disabled = true;
+                return;
+            }
+            const matching = allRecipeInvOptions.filter(o => o.category === category);
+            invSelect.innerHTML = '<option value="">-- Choose Ingredient --</option>' +
+                matching.map(o => `<option value="${o.value}">${o.text}</option>`).join("");
+            invSelect.disabled = false;
+            if (selectedInvId) {
+                invSelect.value = String(selectedInvId);
+            }
+        }
+
+        document.getElementById("recipeCatSelect")?.addEventListener("change", function () {
+            filterRecipeIngredientsByCategory(this.value);
+            document.getElementById("recipeSaveBtn").textContent = "Save";
+        });
+
+        function resetRecipeForm() {
+            document.getElementById("recipeCatSelect").value = "";
+            filterRecipeIngredientsByCategory("");
+            document.getElementById("recipeQtyInput").value = "";
+            document.getElementById("recipeSaveBtn").textContent = "Save";
+        }
+
+        function editRecipeIng(category, inventoryItemId, qty) {
+            document.getElementById("recipeCatSelect").value = category;
+            filterRecipeIngredientsByCategory(category, inventoryItemId);
+            const qtyInput = document.getElementById("recipeQtyInput");
+            qtyInput.value = qty;
+            qtyInput.focus();
+            document.getElementById("recipeSaveBtn").textContent = "Update";
+        }
+
+        function askRemoveRecipeIng(id, menuId, name) {
+            pendingRemove = { id, menuId };
+            document.getElementById("recipeRemoveName").textContent = name;
+            document.getElementById("recipeRemoveConfirmBox").classList.remove("d-none");
+        }
+
+        function cancelRemoveRecipeIng() {
+            pendingRemove = null;
+            document.getElementById("recipeRemoveConfirmBox").classList.add("d-none");
+        }
+
+        async function confirmRemoveRecipeIng() {
+            if (!pendingRemove) return;
+            const { id, menuId } = pendingRemove;
+            cancelRemoveRecipeIng();
+            const token = document.querySelector('#recipeAddForm input[name="__RequestVerificationToken"]').value;
+            const formData = new FormData();
+            formData.append("__RequestVerificationToken", token);
+            formData.append("id", id);
+            formData.append("menuItemId", menuId);
+            await fetch("/MenuItems/RemoveIngredient", { method: "POST", body: formData });
+            await loadRecipeModal(menuId);
+        }
+
+        async function loadRecipeModal(menuId) {
+            cancelRemoveRecipeIng();
+            const resp = await fetch(`/MenuItems/RecipeData/${menuId}`);
+            if (!resp.ok) return;
+            const data = await resp.json();
+
+            document.getElementById("recipeTitle").textContent = `Recipe — ${data.name}`;
+            document.getElementById("recipeSubtitle").textContent = `${data.category} · $${Number(data.price).toFixed(2)}`;
+            document.getElementById("recipeMenuItemId").value = data.id;
+
+            const ingBody = document.getElementById("recipeIngredientsBody");
+            if (!data.ingredients.length) {
+                ingBody.innerHTML = '<tr><td colspan="4" class="text-center py-3 text-muted">No ingredients mapped yet.</td></tr>';
+            } else {
+                ingBody.innerHTML = data.ingredients.map(i => `
+                    <tr>
+                        <td class="fw-medium">${i.name}</td>
+                        <td class="text-end fw-semibold num">${i.quantityRequired} ${i.unit}</td>
+                        <td class="text-end text-muted num">${i.currentStock} ${i.unit}</td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-hairline"
+                                        onclick='editRecipeIng(${JSON.stringify(i.category)}, ${i.inventoryItemId}, ${i.quantityRequired})'>Edit</button>
+                                <button type="button" class="btn btn-sm btn-outline-hairline text-danger"
+                                        onclick='askRemoveRecipeIng(${i.id}, ${data.id}, ${JSON.stringify(i.name)})'>Remove</button>
+                            </div>
+                        </td>
+                    </tr>
+                `).join("");
+            }
+        }
+
+        document.getElementById("recipeMenuModal")?.addEventListener("show.bs.modal", function (e) {
+            const btn = e.relatedTarget;
+            resetRecipeForm();
+            loadRecipeModal(btn.getAttribute("data-id"));
+        });
+
+        document.getElementById("recipeAddForm")?.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            const menuId = formData.get("menuItemId");
+            await fetch("/MenuItems/AddIngredient", { method: "POST", body: formData });
+            resetRecipeForm();
+            await loadRecipeModal(menuId);
+        });
+
+        document.getElementById("editMenuModal")?.addEventListener("show.bs.modal", function (e) {
+            const btn = e.relatedTarget;
+            document.getElementById("editMenuId").value = btn.getAttribute("data-id");
+            document.getElementById("editMenuName").value = btn.getAttribute("data-name");
+            document.getElementById("editMenuDesc").value = btn.getAttribute("data-desc");
+            document.getElementById("editMenuPrice").value = btn.getAttribute("data-price");
+            document.getElementById("editMenuCat").value = btn.getAttribute("data-cat");
+            document.getElementById("editMenuAvail").checked = btn.getAttribute("data-avail") === "true";
+        });
+
+        document.getElementById("deleteMenuModal")?.addEventListener("show.bs.modal", function (e) {
+            const btn = e.relatedTarget;
+            document.getElementById("deleteMenuId").value = btn.getAttribute("data-id");
+            document.getElementById("deleteMenuName").textContent = btn.getAttribute("data-name");
+        });
+    </script>
+}

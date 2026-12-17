@@ -1,0 +1,144 @@
+@model OrderFormViewModel
+@{
+    ViewData["Title"] = $"Edit Order #{Model.Id}";
+    var isLocked = Model.Status != OrderStatus.Pending;
+    var setting = ViewBag.AppSetting as AppSetting ?? new AppSetting();
+    var activePromos = ViewBag.ActivePromotions as List<PromotionRule> ?? new List<PromotionRule>();
+    var promosJson = System.Text.Json.JsonSerializer.Serialize(activePromos.Select(p => new
+    {
+        name = p.Name,
+        ruleType = p.RuleType,
+        targetType = p.TargetType,
+        targetCategoryId = p.TargetCategoryId,
+        targetMenuItemId = p.TargetMenuItemId,
+        discountValue = p.DiscountValue,
+        buyQuantity = p.BuyQuantity,
+        freeQuantity = p.FreeQuantity
+    }));
+    var menuLookup = Model.AvailableMenuItems.ToDictionary(m => m.Id);
+    var initialItems = Model.Items
+        .Where(i => i.MenuItemId > 0 && menuLookup.ContainsKey(i.MenuItemId))
+        .Select(i => new
+        {
+            id = i.MenuItemId,
+            categoryId = menuLookup[i.MenuItemId].CategoryId,
+            name = menuLookup[i.MenuItemId].Name,
+            price = menuLookup[i.MenuItemId].Price,
+            qty = i.Quantity,
+            locked = isLocked
+        })
+        .ToList();
+    var initialCartJson = System.Text.Json.JsonSerializer.Serialize(initialItems);
+}
+
+<form asp-action="Edit" method="post" id="posTerminal"
+      data-initial-cart="@initialCartJson"
+      data-tax-rate="@setting.TaxRatePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+      data-service-rate="@setting.ServiceChargePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+      data-currency="@setting.CurrencySymbol"
+      data-rounding="@setting.RoundingMode"
+      data-promotions="@promosJson">
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="ModelOnly" class="surface-card px-3 py-2 mb-3 text-danger small" style="border-left: 3px solid var(--dot-red);"></div>
+
+    <div class="pos-split">
+        <!-- Left Column (65%): Category Tabs, Search & 3-Col Menu Grid -->
+        <div class="surface-card surface-pad">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                <div class="filter-tabs">
+                    <a href="#" class="filter-tab pos-cat-tab active" data-category="all">All</a>
+                    @foreach (var cat in Model.Categories)
+                    {
+                        <a href="#" class="filter-tab pos-cat-tab" data-category="@cat.Id">@cat.Name</a>
+                    }
+                </div>
+
+                <div style="width: 220px;">
+                    <input type="text" id="posMenuSearch" class="form-control" placeholder="Filter dishes..." />
+                </div>
+            </div>
+
+            <div class="pos-menu-grid">
+                @foreach (var item in Model.AvailableMenuItems)
+                {
+                    var imgSrc = string.IsNullOrWhiteSpace(item.ImageUrl) ? "/images/menu/placeholder.svg" : item.ImageUrl;
+                    <button type="button"
+                            class="pos-dish-tile"
+                            data-id="@item.Id"
+                            data-name="@item.Name"
+                            data-price="@item.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                            data-category="@item.CategoryId">
+                        @if (setting.ShowDishImages)
+                        {
+                            <img src="@imgSrc" alt="@item.Name" class="pos-dish-img" />
+                        }
+                        <div class="w-100">
+                            <div class="fw-medium text-truncate" style="font-size: 13.5px;">@item.Name</div>
+                            <div class="d-flex justify-content-between align-items-center mt-1">
+                                <span class="small text-muted">@(item.Category?.Name ?? "")</span>
+                                <span class="fw-semibold num">@setting.CurrencySymbol@item.Price.ToString("N2")</span>
+                            </div>
+                        </div>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <!-- Right Column (35%): Sticky Live Order Ticket -->
+        <div class="surface-card surface-pad pos-ticket-sticky">
+            <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
+                <h2 class="h6 fw-semibold mb-0">Edit Ticket #@Model.Id</h2>
+                <a asp-action="Index" asp-route-openDetail="@Model.Id" class="btn btn-sm btn-outline-hairline">
+                    Back to Detail
+                </a>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="OrderType" class="form-label"></label>
+                <select asp-for="OrderType" asp-items="@(Html.GetEnumSelectList<OrderType>().Where(x => x.Value != ((int)OrderType.Delivery).ToString()))" class="form-select"></select>
+            </div>
+
+            <!-- Live Ticket Items -->
+            <div class="border-top pt-2 mb-3">
+                <div id="posEmptyTicket" class="text-center py-4 small text-muted">
+                    Click any dish on the left to add it to this ticket.
+                </div>
+                <div id="posTicketItems"></div>
+            </div>
+
+            <!-- Totals -->
+            <div class="pt-2 mb-3">
+                <div class="d-flex justify-content-between small py-1">
+                    <span class="text-muted">Subtotal</span>
+                    <span id="posSubtotal" class="fw-medium num">$0.00</span>
+                </div>
+                <input type="hidden" asp-for="DiscountPercent" />
+                <div class="d-flex justify-content-between small py-1" id="posPromoRow">
+                    <span class="text-muted">Discount</span>
+                    <span id="posPromoAmount" class="text-muted num">-$0.00</span>
+                </div>
+                <div class="d-flex justify-content-between small py-1">
+                    <span class="text-muted">Tax (@setting.TaxRatePercent.ToString("0.##")%)@(setting.ServiceChargePercent > 0 ? $" + Svc ({setting.ServiceChargePercent:0.##}%)" : "")</span>
+                    <span id="posTax" class="fw-medium num">$0.00</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top">
+                    <span class="fw-semibold">Grand Total</span>
+                    <span id="posGrandTotal" class="fs-5 fw-semibold num">$0.00</span>
+                </div>
+            </div>
+
+            <div class="d-flex gap-2">
+                <a asp-action="Index" asp-route-openDetail="@Model.Id" class="btn btn-outline-hairline flex-grow-1">
+                    Back to Detail
+                </a>
+                <button type="submit" class="btn btn-mono flex-grow-1">
+                    Save Changes
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

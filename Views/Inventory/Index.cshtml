@@ -1,0 +1,463 @@
+@model InventoryIndexViewModel
+@{
+    ViewData["Title"] = "Inventory";
+}
+
+<!-- Stock Status Tabs -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+    <div class="filter-tabs">
+        <a asp-action="Index" asp-route-searchTerm="@Model.SearchTerm" asp-route-category="@Model.Category"
+           class="filter-tab @(string.IsNullOrEmpty(Model.StockStatus) ? "active" : "")">
+            All <span class="num">(@Model.TotalCount)</span>
+        </a>
+        <a asp-action="Index" asp-route-searchTerm="@Model.SearchTerm" asp-route-category="@Model.Category" asp-route-stockStatus="in"
+           class="filter-tab @(Model.StockStatus == "in" ? "active" : "")">
+            <span class="status-dot dot-green"></span>
+            In Stock <span class="num">(@Model.InStockCount)</span>
+        </a>
+        <a asp-action="Index" asp-route-searchTerm="@Model.SearchTerm" asp-route-category="@Model.Category" asp-route-stockStatus="low"
+           class="filter-tab @(Model.StockStatus == "low" ? "active" : "")">
+            <span class="status-dot dot-amber"></span>
+            Low Stock <span class="num">(@Model.LowStockCount)</span>
+        </a>
+        <a asp-action="Index" asp-route-searchTerm="@Model.SearchTerm" asp-route-category="@Model.Category" asp-route-stockStatus="out"
+           class="filter-tab @(Model.StockStatus == "out" ? "active" : "")">
+            <span class="status-dot dot-red"></span>
+            Out of Stock <span class="num">(@Model.OutOfStockCount)</span>
+        </a>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-outline-hairline" data-bs-toggle="modal" data-bs-target="#manageCategoriesModal">
+            Categories
+        </button>
+        <button type="button" class="btn btn-outline-hairline" data-bs-toggle="modal" data-bs-target="#manageUnitsModal">
+            Unit
+        </button>
+        <button type="button" class="btn btn-mono" data-bs-toggle="modal" data-bs-target="#createIngredientModal">
+            + Add Ingredient
+        </button>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="surface-card p-3 mb-4">
+    <form asp-action="Index" method="get" class="row g-2 align-items-center">
+        @if (!string.IsNullOrEmpty(Model.StockStatus))
+        {
+            <input type="hidden" name="stockStatus" value="@Model.StockStatus" />
+        }
+        <div class="col-md-5">
+            <input type="text" name="searchTerm" value="@Model.SearchTerm" class="form-control" placeholder="Search ingredient name or category..." />
+        </div>
+        <div class="col-md-4">
+            <select name="category" class="form-select" onchange="this.form.submit()">
+                <option value="">All Categories</option>
+                @foreach (var cat in Model.Categories)
+                {
+                    <option value="@cat" selected="@(Model.Category == cat)">@cat</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-outline-hairline flex-grow-1">Filter</button>
+            <a asp-action="Index" class="btn btn-outline-hairline">Reset</a>
+        </div>
+    </form>
+</div>
+
+<!-- Inventory Table -->
+<div class="surface-card overflow-hidden mb-4">
+    <div class="table-responsive">
+        <table class="clean-table">
+            <thead>
+                <tr>
+                    <th>Ingredient</th>
+                    <th>Category</th>
+                    <th class="text-end">Current Stock</th>
+                    <th class="text-end">Par Level</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Items.Any())
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted">No ingredients match your filter.</td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var item in Model.Items)
+                    {
+                        var isOut = item.CurrentStock <= 0;
+                        var isLow = !isOut && item.CurrentStock <= item.ParLevel;
+                        var dotClass = isOut ? "dot-red" : isLow ? "dot-amber" : "dot-green";
+                        var statusText = isOut ? "Out of Stock" : isLow ? "Low Stock" : "In Stock";
+
+                        <tr>
+                            <td>
+                                <a href="#"
+                                   class="text-dark fw-medium text-decoration-none"
+                                   data-bs-toggle="modal"
+                                   data-bs-target="#manageIngredientsModal"
+                                   data-id="@item.Id"
+                                   data-name="@item.Name"
+                                   data-cat="@item.Category"
+                                   data-unit="@item.Unit"
+                                   data-par="@item.ParLevel.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                   data-cost="@item.UnitCost.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                    @item.Name
+                                </a>
+                            </td>
+                            <td class="text-muted">@item.Category</td>
+                            <td class="text-end fw-semibold num">@item.CurrentStock.ToString("0.###") <span class="text-muted fw-normal">@item.Unit</span></td>
+                            <td class="text-end text-muted num">@item.ParLevel.ToString("0.###") @item.Unit</td>
+                            <td>
+                                <span class="status-label">
+                                    <span class="status-dot @dotClass"></span>
+                                    @statusText
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-hairline"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#adjustStockModal"
+                                        data-id="@item.Id"
+                                        data-name="@item.Name"
+                                        data-unit="@item.Unit"
+                                        data-stock="@item.CurrentStock.ToString("0.###")">
+                                    Restock / Waste
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Restock / Waste Modal -->
+<div class="modal fade" id="adjustStockModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="AdjustStock" method="post">
+                <input type="hidden" id="adjInvId" name="inventoryItemId" />
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold">Update Stock &mdash; <span id="adjInvName"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-3">
+                        Current Stock: <strong class="text-dark num" id="adjCurrentStock"></strong> <span id="adjUnit"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label for="adjType" class="form-label">Transaction Type</label>
+                        <select id="adjType" name="transactionType" class="form-select">
+                            <option value="Restock">Restock (+)</option>
+                            <option value="Waste">Waste / Damage (-)</option>
+                            <option value="Adjustment">Adjustment (+)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="adjQty" class="form-label">Quantity</label>
+                        <input type="number" id="adjQty" name="quantity" class="form-control num" step="0.001" min="0.001" required />
+                    </div>
+                    <div>
+                        <label for="adjNotes" class="form-label">Notes (optional)</label>
+                        <input type="text" id="adjNotes" name="notes" class="form-control" maxlength="300" placeholder="e.g., Supplier delivery or expired batch" />
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-mono">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Add Ingredient Modal -->
+<div class="modal fade" id="createIngredientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="Create" method="post">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold">Add Ingredient</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="newIngName" class="form-label">Name</label>
+                        <input type="text" id="newIngName" name="Name" class="form-control" maxlength="120" required />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-7">
+                            <label for="newIngCat" class="form-label">Category</label>
+                            <select id="newIngCat" name="Category" class="form-select" required>
+                                <option value="">-- Select Category --</option>
+                                @foreach (var cat in Model.Categories)
+                                {
+                                    <option value="@cat">@cat</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-5">
+                            <label for="newIngUnit" class="form-label">Unit</label>
+                            <select id="newIngUnit" name="Unit" class="form-select" required>
+                                <option value="">-- Select Unit --</option>
+                                @foreach (var u in Model.Units)
+                                {
+                                    <option value="@u">@u</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label for="newIngStock" class="form-label">Stock</label>
+                            <input type="number" id="newIngStock" name="CurrentStock" class="form-control num" step="0.001" min="0" value="0" required />
+                        </div>
+                        <div class="col-6">
+                            <label for="newIngPar" class="form-label">Par Level</label>
+                            <input type="number" id="newIngPar" name="ParLevel" class="form-control num" step="0.001" min="0" value="10" required />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-mono">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Manage Ingredient Categories Modal -->
+<div class="modal fade" id="manageCategoriesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title h6 fw-semibold">Ingredient Categories</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form asp-action="CreateCategory" method="post" class="d-flex gap-2 mb-3">
+                    <input type="text" name="name" class="form-control" maxlength="80" placeholder="New category name..." required />
+                    <button type="submit" class="btn btn-mono">Add</button>
+                </form>
+
+                <div id="catDeleteConfirmBox" class="d-none p-2 mb-3 rounded-2 d-flex align-items-center justify-content-between gap-2" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
+                    <span class="small text-danger">Delete <strong id="catDeleteName"></strong>?</span>
+                    <form asp-action="DeleteCategory" method="post" class="d-flex gap-1 m-0">
+                        <input type="hidden" id="catDeleteId" name="id" />
+                        <button type="button" class="btn btn-sm btn-outline-hairline" onclick="document.getElementById('catDeleteConfirmBox').classList.add('d-none')">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-mono">Confirm Delete</button>
+                    </form>
+                </div>
+
+                <div class="border rounded-2" style="max-height: 300px; overflow-y: auto;">
+                    @if (!Model.IngredientCategories.Any())
+                    {
+                        <div class="p-3 text-center small text-muted">No categories yet.</div>
+                    }
+                    else
+                    {
+                        foreach (var cat in Model.IngredientCategories)
+                        {
+                            <div class="d-flex align-items-center justify-content-between gap-2 p-2 border-bottom">
+                                <form asp-action="EditCategory" method="post" class="d-flex align-items-center gap-2 flex-grow-1 m-0">
+                                    <input type="hidden" name="id" value="@cat.Id" />
+                                    <input type="text" name="name" value="@cat.Name" class="form-control form-control-sm" maxlength="80" required />
+                                    <button type="submit" class="btn btn-sm btn-outline-hairline">Save</button>
+                                </form>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-hairline text-danger"
+                                        onclick="askDeleteInvCat(@cat.Id, '@Html.Raw(cat.Name.Replace("'", "\\'"))')">
+                                    Delete
+                                </button>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Manage Units Modal -->
+<div class="modal fade" id="manageUnitsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title h6 fw-semibold">Ingredient Units</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form asp-action="CreateUnit" method="post" class="d-flex gap-2 mb-3">
+                    <input type="text" name="name" class="form-control" maxlength="30" placeholder="New unit (e.g., box, oz)..." required />
+                    <button type="submit" class="btn btn-mono">Add</button>
+                </form>
+
+                <div id="unitDeleteConfirmBox" class="d-none p-2 mb-3 rounded-2 d-flex align-items-center justify-content-between gap-2" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
+                    <span class="small text-danger">Delete <strong id="unitDeleteName"></strong>?</span>
+                    <form asp-action="DeleteUnit" method="post" class="d-flex gap-1 m-0">
+                        <input type="hidden" id="unitDeleteId" name="id" />
+                        <button type="button" class="btn btn-sm btn-outline-hairline" onclick="document.getElementById('unitDeleteConfirmBox').classList.add('d-none')">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-mono">Confirm Delete</button>
+                    </form>
+                </div>
+
+                <div class="border rounded-2" style="max-height: 300px; overflow-y: auto;">
+                    @if (!Model.IngredientUnits.Any())
+                    {
+                        <div class="p-3 text-center small text-muted">No units yet.</div>
+                    }
+                    else
+                    {
+                        foreach (var u in Model.IngredientUnits)
+                        {
+                            <div class="d-flex align-items-center justify-content-between gap-2 p-2 border-bottom">
+                                <form asp-action="EditUnit" method="post" class="d-flex align-items-center gap-2 flex-grow-1 m-0">
+                                    <input type="hidden" name="id" value="@u.Id" />
+                                    <input type="text" name="name" value="@u.Name" class="form-control form-control-sm" maxlength="30" required />
+                                    <button type="submit" class="btn btn-sm btn-outline-hairline">Save</button>
+                                </form>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-hairline text-danger"
+                                        onclick="askDeleteInvUnit(@u.Id, '@Html.Raw(u.Name.Replace("'", "\\'"))')">
+                                    Delete
+                                </button>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Manage Ingredients Modal (Edit / Delete) -->
+<div class="modal fade" id="manageIngredientsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title h6 fw-semibold" id="editIngModalTitle">Edit Ingredient</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="ingDeleteConfirmBox" class="d-none p-2 mb-3 rounded-2 d-flex align-items-center justify-content-between gap-2" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
+                    <span class="small text-danger">Delete <strong id="ingDeleteName"></strong>?</span>
+                    <form asp-action="DeleteIngredient" method="post" class="d-flex gap-1 m-0">
+                        <input type="hidden" id="ingDeleteId" name="id" />
+                        <button type="button" class="btn btn-sm btn-outline-hairline" onclick="document.getElementById('ingDeleteConfirmBox').classList.add('d-none')">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-mono">Confirm Delete</button>
+                    </form>
+                </div>
+
+                <form asp-action="EditIngredient" method="post" id="editIngredientForm">
+                    <input type="hidden" id="editIngId" name="id" />
+                    <div class="mb-3">
+                        <label for="editIngName" class="form-label">Name</label>
+                        <input type="text" id="editIngName" name="name" class="form-control" maxlength="120" required />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-7">
+                            <label for="editIngCat" class="form-label">Category</label>
+                            <select id="editIngCat" name="category" class="form-select" required>
+                                @foreach (var cat in Model.Categories)
+                                {
+                                    <option value="@cat">@cat</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-5">
+                            <label for="editIngUnit" class="form-label">Unit</label>
+                            <select id="editIngUnit" name="unit" class="form-select" required>
+                                @foreach (var u in Model.Units)
+                                {
+                                    <option value="@u">@u</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="editIngPar" class="form-label">Par Level</label>
+                            <input type="number" id="editIngPar" name="parLevel" class="form-control num" step="0.001" min="0" required />
+                        </div>
+                        <div class="col-6">
+                            <label for="editIngCost" class="form-label">Unit Cost ($)</label>
+                            <input type="number" id="editIngCost" name="unitCost" class="form-control num" step="0.01" min="0" required />
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between gap-2 pt-2 border-top">
+                        <button type="button" class="btn btn-outline-hairline text-danger" onclick="askDeleteIng()">Delete</button>
+                        <button type="submit" class="btn btn-mono">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function askDeleteInvCat(id, name) {
+            document.getElementById("catDeleteId").value = id;
+            document.getElementById("catDeleteName").textContent = name;
+            document.getElementById("catDeleteConfirmBox").classList.remove("d-none");
+        }
+
+        function askDeleteInvUnit(id, name) {
+            document.getElementById("unitDeleteId").value = id;
+            document.getElementById("unitDeleteName").textContent = name;
+            document.getElementById("unitDeleteConfirmBox").classList.remove("d-none");
+        }
+
+        document.getElementById("manageCategoriesModal")?.addEventListener("hidden.bs.modal", function () {
+            document.getElementById("catDeleteConfirmBox")?.classList.add("d-none");
+        });
+
+        document.getElementById("manageUnitsModal")?.addEventListener("hidden.bs.modal", function () {
+            document.getElementById("unitDeleteConfirmBox")?.classList.add("d-none");
+        });
+
+        document.getElementById("manageIngredientsModal")?.addEventListener("show.bs.modal", function (e) {
+            const btn = e.relatedTarget;
+            document.getElementById("ingDeleteConfirmBox")?.classList.add("d-none");
+            document.getElementById("editIngModalTitle").textContent = btn.getAttribute("data-name");
+            document.getElementById("editIngId").value = btn.getAttribute("data-id");
+            document.getElementById("editIngName").value = btn.getAttribute("data-name");
+            document.getElementById("editIngCat").value = btn.getAttribute("data-cat");
+            document.getElementById("editIngUnit").value = btn.getAttribute("data-unit");
+            document.getElementById("editIngPar").value = btn.getAttribute("data-par");
+            document.getElementById("editIngCost").value = btn.getAttribute("data-cost");
+        });
+
+        function askDeleteIng() {
+            document.getElementById("ingDeleteId").value = document.getElementById("editIngId").value;
+            document.getElementById("ingDeleteName").textContent = document.getElementById("editIngName").value;
+            document.getElementById("ingDeleteConfirmBox").classList.remove("d-none");
+        }
+
+        document.getElementById("adjustStockModal")?.addEventListener("show.bs.modal", function (e) {
+            const btn = e.relatedTarget;
+            document.getElementById("adjInvId").value = btn.getAttribute("data-id");
+            document.getElementById("adjInvName").textContent = btn.getAttribute("data-name");
+            document.getElementById("adjCurrentStock").textContent = btn.getAttribute("data-stock");
+            document.getElementById("adjUnit").textContent = btn.getAttribute("data-unit");
+            document.getElementById("adjQty").value = "";
+            document.getElementById("adjNotes").value = "";
+        });
+    </script>
+}

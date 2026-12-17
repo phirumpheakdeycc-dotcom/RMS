@@ -1,0 +1,145 @@
+@model MenuItemRecipeViewModel
+@{
+    ViewData["Title"] = $"Recipe — {Model.MenuItem.Name}";
+}
+
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <div class="fw-semibold fs-6">@Model.MenuItem.Name</div>
+        <div class="small text-muted">@(Model.MenuItem.Category?.Name ?? "Uncategorized") &middot; <span class="num">@Model.MenuItem.Price.ToString("C2")</span></div>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-hairline">Back to Menu</a>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Recipe Ingredients Table -->
+    <div class="col-lg-7">
+        <div class="surface-card overflow-hidden">
+            <div class="px-4 py-3 border-bottom">
+                <h2 class="h6 fw-semibold mb-0">Bill of Materials (per 1 unit sold)</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="clean-table">
+                    <thead>
+                        <tr>
+                            <th>Ingredient</th>
+                            <th>Category</th>
+                            <th class="text-end">Required</th>
+                            <th class="text-end">In Stock</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.RecipeIngredients.Any())
+                        {
+                            <tr>
+                                <td colspan="5" class="text-center py-4 text-muted">No ingredients mapped to this dish yet.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var ing in Model.RecipeIngredients)
+                            {
+                                <tr>
+                                    <td class="fw-medium">@(ing.InventoryItem?.Name ?? $"Item #{ing.InventoryItemId}")</td>
+                                    <td class="text-muted">@(ing.InventoryItem?.Category ?? "")</td>
+                                    <td class="text-end fw-semibold num">@ing.QuantityRequired.ToString("0.###") @(ing.InventoryItem?.Unit ?? "")</td>
+                                    <td class="text-end text-muted num">@(ing.InventoryItem?.CurrentStock.ToString("0.###") ?? "0") @(ing.InventoryItem?.Unit ?? "")</td>
+                                    <td class="text-end">
+                                        <form asp-action="RemoveIngredient" method="post" class="d-inline">
+                                            <input type="hidden" name="id" value="@ing.Id" />
+                                            <input type="hidden" name="menuItemId" value="@Model.MenuItem.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-hairline text-danger">Remove</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add / Update Ingredient Form -->
+    <div class="col-lg-5">
+        <div class="surface-card surface-pad">
+            <h2 class="h6 fw-semibold mb-3">Add / Update Ingredient</h2>
+            <form asp-action="AddIngredient" method="post">
+                <input type="hidden" name="menuItemId" value="@Model.MenuItem.Id" />
+                <div class="mb-3">
+                    <label for="invSelect" class="form-label">Ingredient</label>
+                    <select id="invSelect" name="inventoryItemId" class="form-select" required>
+                        <option value="">-- Choose Ingredient --</option>
+                        @foreach (var inv in Model.AvailableInventoryItems)
+                        {
+                            <option value="@inv.Id">@inv.Name (@inv.Unit)</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="qtyReq" class="form-label">Quantity Required (per 1 sold)</label>
+                    <input type="number" id="qtyReq" name="quantityRequired" class="form-control num" step="0.001" min="0.001" placeholder="e.g., 1 or 0.03" required />
+                </div>
+                <button type="submit" class="btn btn-mono w-100">Save Ingredient</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Related Stock Transactions -->
+<div class="surface-card overflow-hidden">
+    <div class="px-4 py-3 border-bottom">
+        <h2 class="h6 fw-semibold mb-0">Stock Transaction History (Recipe Ingredients)</h2>
+    </div>
+    <div class="table-responsive">
+        <table class="clean-table">
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Ingredient</th>
+                    <th>Type</th>
+                    <th class="text-end">Change</th>
+                    <th>Order</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.RelatedTransactions.Any())
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">No stock transactions recorded for these ingredients yet.</td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var tx in Model.RelatedTransactions)
+                    {
+                        var isPos = tx.QuantityChanged > 0;
+                        <tr>
+                            <td class="small text-muted num">@tx.CreatedAt.ToString("MMM dd, HH:mm")</td>
+                            <td class="fw-medium">@(tx.InventoryItem?.Name ?? "")</td>
+                            <td class="text-muted">@tx.TransactionType</td>
+                            <td class="text-end fw-semibold num @(isPos ? "text-success" : "text-danger")">
+                                @(isPos ? "+" : "")@tx.QuantityChanged.ToString("0.###") @(tx.InventoryItem?.Unit ?? "")
+                            </td>
+                            <td class="num">
+                                @if (tx.OrderId.HasValue)
+                                {
+                                    <a asp-controller="Orders" asp-action="Details" asp-route-id="@tx.OrderId" class="text-dark fw-medium text-decoration-none">
+                                        #@tx.OrderId
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">&mdash;</span>
+                                }
+                            </td>
+                            <td class="small text-muted">@(string.IsNullOrWhiteSpace(tx.Notes) ? "—" : tx.Notes)</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

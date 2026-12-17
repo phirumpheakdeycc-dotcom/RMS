@@ -1,0 +1,32 @@
+@model Category
+@{
+    ViewData["Title"] = "Delete Category";
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="surface-card surface-pad">
+            <h2 class="h6 fw-semibold text-danger mb-2">Delete Category</h2>
+            <p class="text-muted small mb-4">Are you sure you want to permanently delete this category?</p>
+
+            <div class="border rounded-2 p-3 mb-4">
+                <div class="fw-semibold">@Model.Name</div>
+                <div class="small text-muted mt-1">@(string.IsNullOrWhiteSpace(Model.Description) ? "No description" : Model.Description)</div>
+                <div class="small text-muted mt-2 num">@Model.MenuItems.Count linked menu item(s)</div>
+            </div>
+
+            @if (Model.MenuItems.Any())
+            {
+                <div class="small text-danger mb-3">
+                    This category has linked menu items and cannot be deleted until those items are reassigned or removed.
+                </div>
+            }
+
+            <form asp-action="Delete" method="post" class="d-flex justify-content-end gap-2">
+                <input type="hidden" asp-for="Id" />
+                <a asp-action="Index" class="btn btn-outline-hairline">Cancel</a>
+                <button type="submit" class="btn btn-mono" @(Model.MenuItems.Any() ? "disabled" : "")>Confirm Delete</button>
+            </form>
+        </div>
+    </div>
+</div>

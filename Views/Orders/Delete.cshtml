@@ -1,0 +1,27 @@
+@model Order
+@{
+    ViewData["Title"] = $"Delete Order #{Model.Id}";
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="surface-card surface-pad">
+            <h2 class="h6 fw-semibold text-danger mb-2">Delete Order #@Model.Id</h2>
+            <p class="text-muted small mb-4">Are you sure you want to permanently delete this order and its line items?</p>
+
+            <div class="border rounded-2 p-3 mb-4">
+                <div class="d-flex justify-content-between">
+                    <strong>@Model.CustomerName</strong>
+                    <span class="fw-semibold num">@Model.TotalAmount.ToString("C2")</span>
+                </div>
+                <div class="small text-muted mt-1">@Model.OrderType &middot; @Model.TableOrRider &middot; @Model.Status</div>
+            </div>
+
+            <form asp-action="Delete" method="post" class="d-flex justify-content-end gap-2">
+                <input type="hidden" asp-for="Id" />
+                <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-hairline">Cancel</a>
+                <button type="submit" class="btn btn-mono">Confirm Delete</button>
+            </form>
+        </div>
+    </div>
+</div>

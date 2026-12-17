@@ -1,0 +1,252 @@
+@model StockTransactionsViewModel
+@{
+    ViewData["Title"] = "Stock History";
+    var startRecord = Model.TotalCount == 0 ? 0 : ((Model.CurrentPage - 1) * Model.PageSize) + 1;
+    var endRecord = Math.Min(Model.CurrentPage * Model.PageSize, Model.TotalCount);
+    var types = new[] { "SaleDeduction", "Restock", "Waste", "Adjustment" };
+    var startStr = Model.StartDate?.ToString("yyyy-MM-dd");
+    var endStr = Model.EndDate?.ToString("yyyy-MM-dd");
+}
+
+<!-- Type Filter Tabs & Top-Right Date Range -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+    <div class="filter-tabs">
+        <a asp-action="Transactions"
+           asp-route-searchTerm="@Model.SearchTerm"
+           asp-route-category="@Model.Category"
+           asp-route-startDate="@startStr"
+           asp-route-endDate="@endStr"
+           asp-route-sort="@Model.Sort"
+           class="filter-tab @(string.IsNullOrEmpty(Model.TransactionType) ? "active" : "")">
+            All <span class="num">(@Model.TotalAllCount)</span>
+        </a>
+        @foreach (var t in types)
+        {
+            var count = Model.TypeCounts.TryGetValue(t, out var c) ? c : 0;
+            var dotClass = t switch
+            {
+                "Restock" => "dot-green",
+                "Waste" => "dot-red",
+                "SaleDeduction" => "dot-amber",
+                _ => "dot-gray"
+            };
+            <a asp-action="Transactions"
+               asp-route-transactionType="@t"
+               asp-route-searchTerm="@Model.SearchTerm"
+               asp-route-category="@Model.Category"
+               asp-route-startDate="@startStr"
+               asp-route-endDate="@endStr"
+               asp-route-sort="@Model.Sort"
+               class="filter-tab @(Model.TransactionType == t ? "active" : "")">
+                <span class="status-dot @dotClass"></span>
+                @t <span class="num">(@count)</span>
+            </a>
+        }
+    </div>
+
+    <form asp-action="Transactions" method="get" class="d-flex align-items-center gap-2">
+        @if (!string.IsNullOrEmpty(Model.TransactionType))
+        {
+            <input type="hidden" name="transactionType" value="@Model.TransactionType" />
+        }
+        <input type="hidden" name="searchTerm" value="@Model.SearchTerm" />
+        <input type="hidden" name="category" value="@Model.Category" />
+        <input type="hidden" name="sort" value="@Model.Sort" />
+        <input type="date" name="startDate" value="@startStr" class="form-control form-control-sm" title="From Date" onchange="this.form.submit()" />
+        <span class="text-muted small">&ndash;</span>
+        <input type="date" name="endDate" value="@endStr" class="form-control form-control-sm" title="To Date" onchange="this.form.submit()" />
+    </form>
+</div>
+
+<!-- Search, Category & Sort Controls -->
+<div class="surface-card p-3 mb-4">
+    <form asp-action="Transactions" method="get" class="row g-2 align-items-center">
+        @if (!string.IsNullOrEmpty(Model.TransactionType))
+        {
+            <input type="hidden" name="transactionType" value="@Model.TransactionType" />
+        }
+        <input type="hidden" name="startDate" value="@startStr" />
+        <input type="hidden" name="endDate" value="@endStr" />
+        <div class="col-md-4">
+            <input type="text" name="searchTerm" value="@Model.SearchTerm" class="form-control" placeholder="Search ingredient or notes..." />
+        </div>
+        <div class="col-sm-6 col-md-3">
+            <select name="category" class="form-select" onchange="this.form.submit()">
+                <option value="">All Categories</option>
+                @foreach (var cat in Model.Categories)
+                {
+                    <option value="@cat" selected="@(Model.Category == cat)">@cat</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-3">
+            <select name="sort" class="form-select" onchange="this.form.submit()">
+                <option value="newest" selected="@(Model.Sort == "newest")">Newest First</option>
+                <option value="oldest" selected="@(Model.Sort == "oldest")">Oldest First</option>
+                <option value="qty_desc" selected="@(Model.Sort == "qty_desc")">Largest Change</option>
+                <option value="qty_asc" selected="@(Model.Sort == "qty_asc")">Smallest Change</option>
+                <option value="name_asc" selected="@(Model.Sort == "name_asc")">Ingredient (A–Z)</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-mono flex-grow-1">Filter</button>
+            <a asp-action="Transactions" class="btn btn-outline-hairline">Reset</a>
+        </div>
+    </form>
+</div>
+
+<!-- Stock Transactions Table -->
+<div class="surface-card overflow-hidden mb-4">
+    <div class="table-responsive">
+        <table class="clean-table">
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Ingredient</th>
+                    <th>Category</th>
+                    <th>Type</th>
+                    <th class="text-end">Change</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Transactions.Any())
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted">No stock transactions match your filter.</td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var tx in Model.Transactions)
+                    {
+                        var isPos = tx.QuantityChanged > 0;
+                        var dotClass = isPos ? "dot-green" : tx.TransactionType == "Waste" ? "dot-red" : "dot-amber";
+                        <tr>
+                            <td class="small text-muted num">@tx.CreatedAt.ToString("MMM dd, yyyy HH:mm")</td>
+                            <td>
+                                <a href="#"
+                                   class="text-dark fw-medium text-decoration-none"
+                                   data-bs-toggle="modal"
+                                   data-bs-target="#editStockTxModal"
+                                   data-id="@tx.Id"
+                                   data-name="@(tx.InventoryItem?.Name ?? $"Item #{tx.InventoryItemId}")"
+                                   data-unit="@(tx.InventoryItem?.Unit ?? "")"
+                                   data-type="@tx.TransactionType"
+                                   data-qty="@Math.Abs(tx.QuantityChanged).ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                   data-notes="@(tx.Notes ?? "")">
+                                    @(tx.InventoryItem?.Name ?? $"Item #{tx.InventoryItemId}")
+                                </a>
+                            </td>
+                            <td class="text-muted">@(tx.InventoryItem?.Category ?? "")</td>
+                            <td>
+                                <span class="status-label">
+                                    <span class="status-dot @dotClass"></span>
+                                    @tx.TransactionType
+                                </span>
+                            </td>
+                            <td class="text-end fw-semibold num @(isPos ? "text-success" : "text-danger")">
+                                @(isPos ? "+" : "")@tx.QuantityChanged.ToString("0.###") @(tx.InventoryItem?.Unit ?? "")
+                            </td>
+                            <td class="small text-muted">@(string.IsNullOrWhiteSpace(tx.Notes) ? "—" : tx.Notes)</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.TotalCount > 0)
+{
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
+        <div>Showing <strong class="text-dark num">@startRecord</strong> to <strong class="text-dark num">@endRecord</strong> of <strong class="text-dark num">@Model.TotalCount</strong> records</div>
+        @if (Model.TotalPages > 1)
+        {
+            <nav>
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                        <a class="page-link text-dark" asp-action="Transactions" asp-route-transactionType="@Model.TransactionType" asp-route-searchTerm="@Model.SearchTerm" asp-route-category="@Model.Category" asp-route-startDate="@startStr" asp-route-endDate="@endStr" asp-route-sort="@Model.Sort" asp-route-page="@(Model.CurrentPage - 1)">Previous</a>
+                    </li>
+                    @for (var p = 1; p <= Model.TotalPages; p++)
+                    {
+                        <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
+                            <a class="page-link @(p == Model.CurrentPage ? "bg-dark border-dark text-white" : "text-dark")" asp-action="Transactions" asp-route-transactionType="@Model.TransactionType" asp-route-searchTerm="@Model.SearchTerm" asp-route-category="@Model.Category" asp-route-startDate="@startStr" asp-route-endDate="@endStr" asp-route-sort="@Model.Sort" asp-route-page="@p">@p</a>
+                        </li>
+                    }
+                    <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
+                        <a class="page-link text-dark" asp-action="Transactions" asp-route-transactionType="@Model.TransactionType" asp-route-searchTerm="@Model.SearchTerm" asp-route-category="@Model.Category" asp-route-startDate="@startStr" asp-route-endDate="@endStr" asp-route-sort="@Model.Sort" asp-route-page="@(Model.CurrentPage + 1)">Next</a>
+                    </li>
+                </ul>
+            </nav>
+        }
+    </div>
+}
+
+<!-- Edit / Delete Stock Transaction Modal -->
+<div class="modal fade" id="editStockTxModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title h6 fw-semibold" id="txModalTitle">Stock Entry</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="txDeleteConfirmBox" class="d-none p-2 mb-3 rounded-2 d-flex align-items-center justify-content-between gap-2" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
+                    <span class="small text-danger">Delete this stock entry for <strong id="txDeleteName"></strong>?</span>
+                    <form asp-action="DeleteTransaction" method="post" class="d-flex gap-1 m-0">
+                        <input type="hidden" id="txDeleteId" name="id" />
+                        <button type="button" class="btn btn-sm btn-outline-hairline" onclick="document.getElementById('txDeleteConfirmBox').classList.add('d-none')">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-mono">Confirm Delete</button>
+                    </form>
+                </div>
+
+                <form asp-action="EditTransaction" method="post" id="editStockTxForm">
+                    <input type="hidden" id="txEditId" name="id" />
+                    <div class="mb-3">
+                        <label for="txEditType" class="form-label">Transaction Type</label>
+                        <select id="txEditType" name="transactionType" class="form-select">
+                            <option value="Restock">Restock (+)</option>
+                            <option value="Waste">Waste (-)</option>
+                            <option value="SaleDeduction">SaleDeduction (-)</option>
+                            <option value="Adjustment">Adjustment (+)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="txEditQty" class="form-label">Quantity (<span id="txEditUnit"></span>)</label>
+                        <input type="number" id="txEditQty" name="quantity" class="form-control num" step="0.001" min="0.001" required />
+                    </div>
+                    <div class="mb-3">
+                        <label for="txEditNotes" class="form-label">Notes</label>
+                        <input type="text" id="txEditNotes" name="notes" class="form-control" maxlength="300" />
+                    </div>
+                    <div class="d-flex justify-content-between gap-2 pt-2 border-top">
+                        <button type="button" class="btn btn-outline-hairline text-danger" onclick="askDeleteStockTx()">Delete</button>
+                        <button type="submit" class="btn btn-mono">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById("editStockTxModal")?.addEventListener("show.bs.modal", function (e) {
+            const btn = e.relatedTarget;
+            document.getElementById("txDeleteConfirmBox").classList.add("d-none");
+            document.getElementById("txModalTitle").textContent = btn.getAttribute("data-name");
+            document.getElementById("txEditId").value = btn.getAttribute("data-id");
+            document.getElementById("txDeleteId").value = btn.getAttribute("data-id");
+            document.getElementById("txDeleteName").textContent = btn.getAttribute("data-name");
+            document.getElementById("txEditUnit").textContent = btn.getAttribute("data-unit");
+            document.getElementById("txEditType").value = btn.getAttribute("data-type");
+            document.getElementById("txEditQty").value = btn.getAttribute("data-qty");
+            document.getElementById("txEditNotes").value = btn.getAttribute("data-notes");
+        });
+
+        function askDeleteStockTx() {
+            document.getElementById("txDeleteConfirmBox").classList.remove("d-none");
+        }
+    </script>
+}

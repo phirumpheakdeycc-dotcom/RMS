@@ -1,0 +1,239 @@
+@model SalesReportViewModel
+@{
+    ViewData["Title"] = "Sales Reports";
+    var cur = Model.CurrencySymbol;
+}
+
+<form asp-action="Index" method="get">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <div class="filter-tabs">
+            <a asp-action="Index" asp-route-range="today" asp-route-orderType="@Model.OrderTypeFilter" asp-route-paymentMethod="@Model.PaymentMethodFilter" asp-route-categoryId="@Model.CategoryIdFilter" asp-route-sortBy="@Model.SortBy" class="filter-tab @(Model.Range == "today" ? "active" : "")">Today</a>
+            <a asp-action="Index" asp-route-range="7days" asp-route-orderType="@Model.OrderTypeFilter" asp-route-paymentMethod="@Model.PaymentMethodFilter" asp-route-categoryId="@Model.CategoryIdFilter" asp-route-sortBy="@Model.SortBy" class="filter-tab @(Model.Range == "7days" ? "active" : "")">Last 7 Days</a>
+            <a asp-action="Index" asp-route-range="month" asp-route-orderType="@Model.OrderTypeFilter" asp-route-paymentMethod="@Model.PaymentMethodFilter" asp-route-categoryId="@Model.CategoryIdFilter" asp-route-sortBy="@Model.SortBy" class="filter-tab @(Model.Range == "month" ? "active" : "")">This Month</a>
+            @if (Model.Range == "custom")
+            {
+                <span class="filter-tab active">Custom Range</span>
+            }
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="small text-muted">From</span>
+            <input type="date" name="fromDate" value="@Model.StartDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: 145px;" onchange="this.form.submit()" />
+            <span class="small text-muted">To</span>
+            <input type="date" name="toDate" value="@Model.EndDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: 145px;" onchange="this.form.submit()" />
+        </div>
+    </div>
+
+    <!-- Filter & Sort Bar -->
+    <div class="surface-card p-3 mb-4">
+        <div class="row g-2 align-items-end">
+            <div class="col-6 col-md-3">
+                <label class="form-label small text-muted mb-1">Order Type</label>
+                <select name="orderType" class="form-select">
+                    <option value="">All Types</option>
+                    <option value="DineIn" selected="@(Model.OrderTypeFilter == OrderType.DineIn)">Dine-In</option>
+                    <option value="Takeaway" selected="@(Model.OrderTypeFilter == OrderType.Takeaway)">Takeaway</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Payment</label>
+                <select name="paymentMethod" class="form-select">
+                    <option value="">All Payments</option>
+                    <option value="Cash" selected="@(Model.PaymentMethodFilter == "Cash")">Cash</option>
+                    <option value="KHQR" selected="@(Model.PaymentMethodFilter == "KHQR")">KHQR</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small text-muted mb-1">Category</label>
+                <select name="categoryId" class="form-select">
+                    <option value="">All Categories</option>
+                    @foreach (var cat in Model.Categories)
+                    {
+                        <option value="@cat.Id" selected="@(Model.CategoryIdFilter == cat.Id)">@cat.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Sort By</label>
+                <select name="sortBy" class="form-select">
+                    <option value="qty_desc" selected="@(Model.SortBy == "qty_desc")">Qty Sold: High-Low</option>
+                    <option value="rev_desc" selected="@(Model.SortBy == "rev_desc")">Revenue: High-Low</option>
+                    <option value="rev_asc" selected="@(Model.SortBy == "rev_asc")">Revenue: Low-High</option>
+                    <option value="name_asc" selected="@(Model.SortBy == "name_asc")">Name: A-Z</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-mono flex-grow-1">Apply</button>
+                <a asp-action="Index" class="btn btn-outline-hairline">Reset</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="surface-card surface-pad h-100">
+            <div class="text-muted small fw-medium">Gross Revenue</div>
+            <div class="fs-3 fw-semibold mt-1 num">@cur@Model.GrossRevenue.ToString("N2")</div>
+            <div class="small text-muted mt-1 num">Cash @cur@Model.CashRevenue.ToString("N2") &middot; KHQR @cur@Model.KhqrRevenue.ToString("N2")</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="surface-card surface-pad h-100">
+            <div class="text-muted small fw-medium">Total Orders</div>
+            <div class="fs-3 fw-semibold mt-1 num">@Model.TotalOrders</div>
+            <div class="small text-muted mt-1 num">Dine-In @Model.DineInCount &middot; Takeaway @Model.TakeawayCount</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="surface-card surface-pad h-100">
+            <div class="text-muted small fw-medium">Average Order Value</div>
+            <div class="fs-3 fw-semibold mt-1 num">@cur@Model.AverageOrderValue.ToString("N2")</div>
+            <div class="small text-muted mt-1 num">Discounts / Promos: @cur@Model.TotalDiscounts.ToString("N2")</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="surface-card surface-pad h-100">
+            <div class="text-muted small fw-medium">Tax &amp; Service</div>
+            <div class="fs-3 fw-semibold mt-1 num">@cur@Model.TaxCollected.ToString("N2")</div>
+            <div class="small text-muted mt-1 num">Canceled / Refunded: @Model.CanceledCount (@cur@Model.RefundedAmount.ToString("N2"))</div>
+        </div>
+    </div>
+</div>
+
+<!-- Payment & Refund Summary -->
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="surface-card surface-pad h-100">
+            <h2 class="h6 fw-semibold mb-3">Payment Breakdown</h2>
+            <div class="d-flex justify-content-between small py-2 border-bottom">
+                <span class="text-muted">Cash (@Model.CashOrdersCount orders)</span>
+                <span class="fw-semibold num">@cur@Model.CashRevenue.ToString("N2")</span>
+            </div>
+            <div class="d-flex justify-content-between small py-2 border-bottom">
+                <span class="text-muted">Total Cash Change Given</span>
+                <span class="num">@cur@Model.TotalCashChange.ToString("N2")</span>
+            </div>
+            <div class="d-flex justify-content-between small py-2">
+                <span class="text-muted">KHQR (@Model.KhqrOrdersCount orders)</span>
+                <span class="fw-semibold num">@cur@Model.KhqrRevenue.ToString("N2")</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="surface-card surface-pad h-100">
+            <h2 class="h6 fw-semibold mb-3">Canceled &amp; Refunded Orders</h2>
+            @if (!Model.RecentCanceledOrders.Any())
+            {
+                <div class="small text-muted py-3">No canceled or refunded orders in this period.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="clean-table">
+                        <thead>
+                            <tr>
+                                <th>Order</th>
+                                <th>Method</th>
+                                <th>Reason / Note</th>
+                                <th class="text-end">Refunded</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in Model.RecentCanceledOrders)
+                            {
+                                <tr>
+                                    <td class="num fw-medium">#@c.DailyOrderNumber.ToString("D2")</td>
+                                    <td class="text-muted small">@c.PaymentMethod</td>
+                                    <td class="small text-muted">@c.CancelNote</td>
+                                    <td class="text-end num text-danger">@cur@c.TotalAmount.ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="surface-card overflow-hidden">
+            <div class="px-4 py-3 border-bottom">
+                <h2 class="h6 fw-semibold mb-0">Top-Selling Menu Items</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="clean-table">
+                    <thead>
+                        <tr>
+                            <th>Dish</th>
+                            <th>Category</th>
+                            <th class="text-end">Qty Sold</th>
+                            <th class="text-end">Revenue</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.TopSellingItems.Any())
+                        {
+                            <tr>
+                                <td colspan="4" class="text-center py-4 text-muted">No sales data for this period.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var row in Model.TopSellingItems)
+                            {
+                                <tr>
+                                    <td class="fw-medium">@row.ItemName</td>
+                                    <td class="text-muted">@row.CategoryName</td>
+                                    <td class="text-end num">@row.QuantitySold</td>
+                                    <td class="text-end fw-semibold num">@cur@row.Revenue.ToString("N2")</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="surface-card overflow-hidden">
+            <div class="px-4 py-3 border-bottom">
+                <h2 class="h6 fw-semibold mb-0">Category Revenue Breakdown</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="clean-table">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th class="text-end">Items</th>
+                            <th class="text-end">Share</th>
+                            <th class="text-end">Revenue</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.CategoryBreakdowns.Any())
+                        {
+                            <tr>
+                                <td colspan="4" class="text-center py-4 text-muted">No category data for this period.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var cat in Model.CategoryBreakdowns)
+                            {
+                                <tr>
+                                    <td class="fw-medium">@cat.CategoryName</td>
+                                    <td class="text-end num text-muted">@cat.ItemsSold</td>
+                                    <td class="text-end num text-muted">@cat.SharePercent.ToString("0.0")%</td>
+                                    <td class="text-end fw-semibold num">@cur@cat.Revenue.ToString("N2")</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

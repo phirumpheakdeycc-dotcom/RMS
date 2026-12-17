@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.db
+*.mdf
+*.ldf
+appsettings.Development.json
+wwwroot/images/menu/*
+!wwwroot/images/menu/placeholder.svg

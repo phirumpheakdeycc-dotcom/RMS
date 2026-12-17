@@ -1,0 +1,541 @@
+@model OrderListViewModel
+@using Microsoft.EntityFrameworkCore
+@inject RestaurantManagement.Data.ApplicationDbContext DbContext
+@{
+    ViewData["Title"] = "Orders";
+    var startRecord = Model.TotalCount == 0 ? 0 : ((Model.CurrentPage - 1) * Model.PageSize) + 1;
+    var endRecord = Math.Min(Model.CurrentPage * Model.PageSize, Model.TotalCount);
+    var appSetting = DbContext.AppSettings.AsNoTracking().FirstOrDefault() ?? new AppSetting();
+    var taxLabel = $"Tax ({appSetting.TaxRatePercent:0.##}%)" + (appSetting.ServiceChargePercent > 0 ? $" + Svc ({appSetting.ServiceChargePercent:0.##}%)" : "");
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+    <div class="filter-tabs">
+        <a asp-action="Index"
+           asp-route-searchTerm="@Model.SearchTerm"
+           asp-route-orderType="@Model.OrderTypeFilter"
+           asp-route-paymentMethod="@Model.PaymentMethodFilter"
+           asp-route-sortBy="@Model.SortBy"
+           class="filter-tab @(Model.StatusFilter == null ? "active" : "")">
+            All <span class="num">(@Model.TotalAllCount)</span>
+        </a>
+        @foreach (OrderStatus statusVal in Enum.GetValues<OrderStatus>().Where(s => s != OrderStatus.Paid))
+        {
+            var count = Model.StatusCounts.TryGetValue(statusVal, out var c) ? c : 0;
+            <a asp-action="Index"
+               asp-route-status="@statusVal"
+               asp-route-searchTerm="@Model.SearchTerm"
+               asp-route-orderType="@Model.OrderTypeFilter"
+               asp-route-paymentMethod="@Model.PaymentMethodFilter"
+               asp-route-sortBy="@Model.SortBy"
+               class="filter-tab @(Model.StatusFilter == statusVal ? "active" : "")">
+                @statusVal <span class="num">(@count)</span>
+            </a>
+        }
+    </div>
+</div>
+
+<div class="surface-card p-3 mb-4">
+    <form asp-action="Index" method="get" class="row g-2 align-items-center">
+        @if (Model.StatusFilter.HasValue)
+        {
+            <input type="hidden" name="status" value="@Model.StatusFilter" />
+        }
+        <div class="col-md-4">
+            <input type="text" name="searchTerm" value="@Model.SearchTerm" class="form-control" placeholder="Search #ID, customer, or order #..." />
+        </div>
+        <div class="col-6 col-md-2">
+            <select name="orderType" class="form-select">
+                <option value="">All Types</option>
+                <option value="DineIn" selected="@(Model.OrderTypeFilter == OrderType.DineIn)">Dine-In</option>
+                <option value="Takeaway" selected="@(Model.OrderTypeFilter == OrderType.Takeaway)">Takeaway</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <select name="paymentMethod" class="form-select">
+                <option value="">All Payments</option>
+                <option value="Cash" selected="@(Model.PaymentMethodFilter == "Cash")">Cash</option>
+                <option value="KHQR" selected="@(Model.PaymentMethodFilter == "KHQR")">KHQR</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <select name="sortBy" class="form-select">
+                <option value="newest" selected="@(Model.SortBy == "newest")">Newest First</option>
+                <option value="oldest" selected="@(Model.SortBy == "oldest")">Oldest First</option>
+                <option value="total_desc" selected="@(Model.SortBy == "total_desc")">Total: High to Low</option>
+                <option value="total_asc" selected="@(Model.SortBy == "total_asc")">Total: Low to High</option>
+                <option value="number" selected="@(Model.SortBy == "number")">Order #</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-mono flex-grow-1">Apply</button>
+            <a asp-action="Index" asp-route-status="@Model.StatusFilter" class="btn btn-outline-hairline">Reset</a>
+        </div>
+    </form>
+</div>
+
+@if (!Model.Orders.Any())
+{
+    <div class="surface-card p-5 text-center text-muted">No orders match the current filter.</div>
+}
+else
+{
+    <div class="surface-card overflow-hidden mb-4">
+        <div class="table-responsive">
+            <table class="clean-table">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Customer</th>
+                        <th>Service</th>
+                        <th>Items</th>
+                        <th>Status</th>
+                        <th class="text-end">Total</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var order in Model.Orders)
+                    {
+                        var dotClass = order.Status switch
+                        {
+                            OrderStatus.Ready or OrderStatus.Served or OrderStatus.Paid => "dot-green",
+                            OrderStatus.Preparing => "dot-amber",
+                            OrderStatus.Canceled => "dot-red",
+                            _ => "dot-gray"
+                        };
+                        <tr>
+                            <td class="fw-semibold num">#@order.Id</td>
+                            <td>
+                                @if (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Preparing || order.Status == OrderStatus.Ready)
+                                {
+                                    <a asp-action="Kitchen" class="fw-medium text-dark text-decoration-none">@order.CustomerName</a>
+                                }
+                                else
+                                {
+                                    <div class="fw-medium">@order.CustomerName</div>
+                                }
+                                <div class="small text-muted">@order.OrderDate.ToString("MMM dd, HH:mm")</div>
+                            </td>
+                            <td>
+                                <div>@order.OrderType</div>
+                                <div class="small text-muted">@order.TableOrRider</div>
+                            </td>
+                            <td class="num text-muted">@order.OrderItems.Sum(i => i.Quantity)</td>
+                            <td>
+                                <span class="status-label">
+                                    <span class="status-dot @dotClass"></span>
+                                    @order.Status
+                                </span>
+                            </td>
+                            <td class="text-end fw-semibold num">@order.TotalAmount.ToString("C2")</td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-outline-hairline" data-bs-toggle="modal" data-bs-target="#orderDetailModal" data-id="@order.Id">Detail</button>
+                                    <button type="button" class="btn btn-sm btn-outline-hairline" data-bs-toggle="modal" data-bs-target="#orderReceiptModal" data-id="@order.Id">Receipt</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (Model.TotalCount > 0)
+{
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
+        <div>Showing <strong class="text-dark num">@startRecord</strong> to <strong class="text-dark num">@endRecord</strong> of <strong class="text-dark num">@Model.TotalCount</strong> records</div>
+        @if (Model.TotalPages > 1)
+        {
+            <nav>
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                        <a class="page-link text-dark" asp-action="Index" asp-route-status="@Model.StatusFilter" asp-route-searchTerm="@Model.SearchTerm" asp-route-orderType="@Model.OrderTypeFilter" asp-route-paymentMethod="@Model.PaymentMethodFilter" asp-route-sortBy="@Model.SortBy" asp-route-page="@(Model.CurrentPage - 1)">Previous</a>
+                    </li>
+                    @for (var p = 1; p <= Model.TotalPages; p++)
+                    {
+                        <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
+                            <a class="page-link @(p == Model.CurrentPage ? "bg-dark border-dark text-white" : "text-dark")" asp-action="Index" asp-route-status="@Model.StatusFilter" asp-route-searchTerm="@Model.SearchTerm" asp-route-orderType="@Model.OrderTypeFilter" asp-route-paymentMethod="@Model.PaymentMethodFilter" asp-route-sortBy="@Model.SortBy" asp-route-page="@p">@p</a>
+                        </li>
+                    }
+                    <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
+                        <a class="page-link text-dark" asp-action="Index" asp-route-status="@Model.StatusFilter" asp-route-searchTerm="@Model.SearchTerm" asp-route-orderType="@Model.OrderTypeFilter" asp-route-paymentMethod="@Model.PaymentMethodFilter" asp-route-sortBy="@Model.SortBy" asp-route-page="@(Model.CurrentPage + 1)">Next</a>
+                    </li>
+                </ul>
+            </nav>
+        }
+    </div>
+}
+
+<!-- Order Detail Modal -->
+<div class="modal fade" id="orderDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 580px;">
+        <div class="modal-content surface-card border">
+            <div class="modal-header border-bottom">
+                <div>
+                    <h5 class="modal-title h6 fw-semibold mb-0" id="detTitle">Order</h5>
+                    <div class="small text-muted" id="detSubtitle"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="detCancelNoteBox" class="d-none p-2 mb-3 rounded-2 small" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
+                    <div class="fw-semibold text-danger">Canceled / Refund Note</div>
+                    <div id="detCancelNoteText" class="text-dark mt-1"></div>
+                </div>
+
+                <div class="table-responsive border rounded-2 mb-3">
+                    <table class="clean-table">
+                        <thead>
+                            <tr>
+                                <th>Dish</th>
+                                <th class="text-center">Qty</th>
+                                <th class="text-end">Unit Price</th>
+                                <th class="text-end">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detItemsBody">
+                            <tr><td colspan="4" class="text-center py-3 text-muted">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="border-top pt-2">
+                    <div class="d-flex justify-content-between small py-1">
+                        <span class="text-muted">Subtotal</span>
+                        <span id="detSubtotal" class="num">$0.00</span>
+                    </div>
+                    <div id="detDiscountRow" class="d-flex justify-content-between small py-1 d-none">
+                        <span class="text-muted" id="detDiscountLabel">Discount</span>
+                        <span id="detDiscountAmt" class="num">-$0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between small py-1">
+                        <span class="text-muted">@taxLabel</span>
+                        <span id="detTax" class="num">$0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between fw-semibold fs-6 pt-2 mt-1 border-top">
+                        <span>Grand Total</span>
+                        <span id="detTotal" class="num">$0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between small pt-2 mt-1 border-top">
+                        <span class="text-muted">Payment Method</span>
+                        <span id="detPaymentMethod" class="fw-medium">-</span>
+                    </div>
+                    <div id="detCashRow" class="d-none">
+                        <div class="d-flex justify-content-between small py-1">
+                            <span class="text-muted">Cash Received</span>
+                            <span id="detCashReceived" class="num">$0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between small py-1">
+                            <span class="text-muted">Change</span>
+                            <span id="detCashChange" class="fw-semibold num">$0.00</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-top d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Close</button>
+                <div class="d-flex gap-2">
+                    <button type="button" id="detDeleteBtn" class="btn btn-outline-hairline text-danger" onclick="openCancelOrderModal()">Delete</button>
+                    <a id="detEditLink" href="#" class="btn btn-outline-hairline">Edit</a>
+                    <form asp-action="Pay" method="post" id="detPayForm" class="m-0 d-none">
+                        <input type="hidden" id="detPayId" name="id" />
+                        <button type="submit" class="btn btn-mono">Pay</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Cancel & Refund Order Modal -->
+<div class="modal fade" id="cancelOrderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="Delete" method="post" id="cancelOrderForm">
+                <input type="hidden" id="cancelOrderId" name="id" />
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold text-danger mb-0">Cancel &amp; Refund Order <span id="cancelOrderNum"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">
+                        This will cancel the order, move it to the <strong>Canceled</strong> list, and process a refund. A reason note is required.
+                    </p>
+                    <div>
+                        <label for="cancelNoteInput" class="form-label">Note / Reason <span class="text-danger">*</span></label>
+                        <textarea id="cancelNoteInput" name="cancelNote" class="form-control" rows="3" maxlength="300" required placeholder="e.g. Customer changed mind, out of stock, wrong item..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top d-flex justify-content-between">
+                    <button type="button" class="btn btn-outline-hairline" onclick="backToDetailFromCancel()">Cancel</button>
+                    <button type="submit" class="btn btn-danger">Confirm Cancel &amp; Refund</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Order Receipt Modal -->
+<div class="modal fade" id="orderReceiptModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <div class="modal-header border-bottom no-print">
+                <h5 class="modal-title h6 fw-semibold">Receipt</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="receiptPrintableArea">
+                <div class="receipt-paper border-0 p-2 mx-auto" style="width: 100%;">
+                    <div class="text-center mb-3">
+                        <div class="fw-bold fs-6">BISTRO POS</div>
+                        <div class="text-muted small">Group 7 Restaurant Management</div>
+                        <div class="mt-2 py-1 border-top border-bottom">
+                            <div class="small text-muted">ORDER NUMBER</div>
+                            <div class="fw-bold fs-3 num" id="recCallNum">#00</div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between small">
+                        <span>Ticket ID:</span>
+                        <span class="num" id="recTicketId">#0</span>
+                    </div>
+                    <div class="d-flex justify-content-between small">
+                        <span>Date:</span>
+                        <span class="num" id="recDate"></span>
+                    </div>
+                    <div class="d-flex justify-content-between small">
+                        <span>Service:</span>
+                        <span id="recService"></span>
+                    </div>
+                    <div class="d-flex justify-content-between small">
+                        <span>Payment:</span>
+                        <span id="recPayment"></span>
+                    </div>
+
+                    <div class="receipt-divider"></div>
+
+                    <div class="d-flex justify-content-between small fw-bold mb-1">
+                        <span>ITEM</span>
+                        <span>AMOUNT</span>
+                    </div>
+                    <div id="recItemsBody"></div>
+
+                    <div class="receipt-divider"></div>
+
+                    <div class="d-flex justify-content-between small py-1">
+                        <span>Subtotal</span>
+                        <span class="num" id="recSubtotal">$0.00</span>
+                    </div>
+                    <div id="recDiscountRow" class="d-flex justify-content-between small py-1 d-none">
+                        <span id="recDiscountLabel">Discount</span>
+                        <span class="num" id="recDiscountAmt">-$0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between small py-1">
+                        <span>@taxLabel</span>
+                        <span class="num" id="recTax">$0.00</span>
+                    </div>
+
+                    <div class="receipt-divider"></div>
+
+                    <div class="d-flex justify-content-between fw-bold fs-6">
+                        <span>TOTAL</span>
+                        <span class="num" id="recTotal">$0.00</span>
+                    </div>
+                    <div id="recCashSection" class="d-none pt-1">
+                        <div class="d-flex justify-content-between small py-1">
+                            <span>Cash Received</span>
+                            <span class="num" id="recCashReceived">$0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between small py-1">
+                            <span>Change</span>
+                            <span class="fw-semibold num" id="recCashChange">$0.00</span>
+                        </div>
+                    </div>
+
+                    <div class="receipt-divider"></div>
+
+                    <div class="text-center small text-muted mt-2">
+                        Thank you for dining with us!<br />
+                        Status: <span id="recStatus"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-top no-print">
+                <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Close</button>
+                <button type="button" onclick="window.print()" class="btn btn-mono">Print Receipt</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        async function fetchOrderData(id) {
+            const resp = await fetch(`/Orders/OrderModalData/${id}`);
+            if (!resp.ok) return null;
+            return await resp.json();
+        }
+
+        let currentDetailOrder = null;
+
+        async function openOrderDetailModal(id) {
+            const data = await fetchOrderData(id);
+            if (!data) return;
+            currentDetailOrder = data;
+
+            document.getElementById("detTitle").textContent = `Order #${data.callNumber} (Ticket #${data.id})`;
+            document.getElementById("detSubtitle").textContent = `${data.orderDate} · ${data.orderType} · ${data.status}`;
+
+            const noteBox = document.getElementById("detCancelNoteBox");
+            const noteText = document.getElementById("detCancelNoteText");
+            if (data.cancelNote) {
+                noteText.textContent = data.cancelNote;
+                noteBox.classList.remove("d-none");
+            } else {
+                noteBox.classList.add("d-none");
+            }
+
+            const deleteBtn = document.getElementById("detDeleteBtn");
+            if (data.status === "Canceled") {
+                deleteBtn.classList.add("d-none");
+            } else {
+                deleteBtn.classList.remove("d-none");
+            }
+
+            const editLink = document.getElementById("detEditLink");
+            if (data.isPaid || data.status === "Paid" || data.status === "Canceled") {
+                editLink.classList.add("d-none");
+            } else {
+                editLink.href = `/Orders/Edit/${data.id}`;
+                editLink.classList.remove("d-none");
+            }
+            document.getElementById("detPayId").value = data.id;
+
+            document.getElementById("detItemsBody").innerHTML = data.items.map(i => `
+                <tr>
+                    <td class="fw-medium">${i.name}</td>
+                    <td class="text-center num">${i.quantity}</td>
+                    <td class="text-end num">$${Number(i.unitPrice).toFixed(2)}</td>
+                    <td class="text-end fw-medium num">$${Number(i.lineTotal).toFixed(2)}</td>
+                </tr>
+            `).join("");
+
+            document.getElementById("detSubtotal").textContent = `$${Number(data.subtotal).toFixed(2)}`;
+            const discRow = document.getElementById("detDiscountRow");
+            if (data.discountAmount > 0) {
+                document.getElementById("detDiscountLabel").textContent = `Discount (${data.discountPercent}%)`;
+                document.getElementById("detDiscountAmt").textContent = `-$${Number(data.discountAmount).toFixed(2)}`;
+                discRow.classList.remove("d-none");
+            } else {
+                discRow.classList.add("d-none");
+            }
+            document.getElementById("detTax").textContent = `$${Number(data.taxAmount).toFixed(2)}`;
+            document.getElementById("detTotal").textContent = `$${Number(data.totalAmount).toFixed(2)}`;
+            document.getElementById("detPaymentMethod").textContent = data.paymentMethod || "Cash";
+
+            const detCashRow = document.getElementById("detCashRow");
+            if ((data.paymentMethod || "Cash") === "Cash") {
+                const cashRec = Number(data.cashReceived) > 0 ? Number(data.cashReceived) : Number(data.totalAmount);
+                const cashChg = Number(data.changeAmount) || 0;
+                document.getElementById("detCashReceived").textContent = `$${cashRec.toFixed(2)}`;
+                document.getElementById("detCashChange").textContent = `$${cashChg.toFixed(2)}`;
+                detCashRow.classList.remove("d-none");
+            } else {
+                detCashRow.classList.add("d-none");
+            }
+
+            const payForm = document.getElementById("detPayForm");
+            if (!data.isPaid && data.status !== "Canceled") {
+                payForm.classList.remove("d-none");
+            } else {
+                payForm.classList.add("d-none");
+            }
+        }
+
+        function openCancelOrderModal() {
+            if (!currentDetailOrder) return;
+            document.getElementById("cancelOrderId").value = currentDetailOrder.id;
+            document.getElementById("cancelOrderNum").textContent = `#${currentDetailOrder.callNumber}`;
+            document.getElementById("cancelNoteInput").value = "";
+
+            const detailModal = bootstrap.Modal.getInstance(document.getElementById("orderDetailModal"));
+            if (detailModal) detailModal.hide();
+
+            const cancelModal = new bootstrap.Modal(document.getElementById("cancelOrderModal"));
+            cancelModal.show();
+        }
+
+        function backToDetailFromCancel() {
+            const cancelModal = bootstrap.Modal.getInstance(document.getElementById("cancelOrderModal"));
+            if (cancelModal) cancelModal.hide();
+
+            const detailModal = new bootstrap.Modal(document.getElementById("orderDetailModal"));
+            detailModal.show();
+        }
+
+        document.getElementById("orderDetailModal")?.addEventListener("show.bs.modal", async function (e) {
+            if (!e.relatedTarget) return;
+            const id = e.relatedTarget.getAttribute("data-id");
+            await openOrderDetailModal(id);
+        });
+
+        document.addEventListener("DOMContentLoaded", async function () {
+            const params = new URLSearchParams(window.location.search);
+            const openId = params.get("openDetail");
+            if (openId) {
+                await openOrderDetailModal(openId);
+                const modalEl = document.getElementById("orderDetailModal");
+                if (modalEl) {
+                    new bootstrap.Modal(modalEl).show();
+                }
+            }
+        });
+
+        document.getElementById("orderReceiptModal")?.addEventListener("show.bs.modal", async function (e) {
+            const id = e.relatedTarget.getAttribute("data-id");
+            const data = await fetchOrderData(id);
+            if (!data) return;
+
+            document.getElementById("recCallNum").textContent = `#${data.callNumber}`;
+            document.getElementById("recTicketId").textContent = `#${data.id}`;
+            document.getElementById("recDate").textContent = data.receiptDate;
+            document.getElementById("recService").textContent = data.orderType === "Delivery" && data.tableOrRider
+                ? `${data.orderType} (${data.tableOrRider})`
+                : data.orderType;
+            document.getElementById("recPayment").textContent = data.isPaid ? `Paid (${data.paymentMethod})` : "Unpaid";
+
+            document.getElementById("recItemsBody").innerHTML = data.items.map(i => `
+                <div class="d-flex justify-content-between small py-1">
+                    <span>${i.quantity}x ${i.name}</span>
+                    <span class="num">$${Number(i.lineTotal).toFixed(2)}</span>
+                </div>
+            `).join("");
+
+            document.getElementById("recSubtotal").textContent = `$${Number(data.subtotal).toFixed(2)}`;
+            const discRow = document.getElementById("recDiscountRow");
+            if (data.discountAmount > 0) {
+                document.getElementById("recDiscountLabel").textContent = `Discount (${data.discountPercent}%)`;
+                document.getElementById("recDiscountAmt").textContent = `-$${Number(data.discountAmount).toFixed(2)}`;
+                discRow.classList.remove("d-none");
+            } else {
+                discRow.classList.add("d-none");
+            }
+            document.getElementById("recTax").textContent = `$${Number(data.taxAmount).toFixed(2)}`;
+            document.getElementById("recTotal").textContent = `$${Number(data.totalAmount).toFixed(2)}`;
+            document.getElementById("recStatus").textContent = data.status;
+
+            const recCashSection = document.getElementById("recCashSection");
+            if ((data.paymentMethod || "Cash") === "Cash") {
+                const cashRec = Number(data.cashReceived) > 0 ? Number(data.cashReceived) : Number(data.totalAmount);
+                const cashChg = Number(data.changeAmount) || 0;
+                document.getElementById("recCashReceived").textContent = `$${cashRec.toFixed(2)}`;
+                document.getElementById("recCashChange").textContent = `$${cashChg.toFixed(2)}`;
+                recCashSection.classList.remove("d-none");
+            } else {
+                recCashSection.classList.add("d-none");
+            }
+        });
+    </script>
+}

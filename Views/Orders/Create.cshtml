@@ -1,0 +1,184 @@
+@model OrderFormViewModel
+@{
+    ViewData["Title"] = "POS / New Order";
+    var setting = ViewBag.AppSetting as AppSetting ?? new AppSetting();
+    var activePromos = ViewBag.ActivePromotions as List<PromotionRule> ?? new List<PromotionRule>();
+    var promosJson = System.Text.Json.JsonSerializer.Serialize(activePromos.Select(p => new
+    {
+        name = p.Name,
+        ruleType = p.RuleType,
+        targetType = p.TargetType,
+        targetCategoryId = p.TargetCategoryId,
+        targetMenuItemId = p.TargetMenuItemId,
+        discountValue = p.DiscountValue,
+        buyQuantity = p.BuyQuantity,
+        freeQuantity = p.FreeQuantity
+    }));
+}
+
+<form asp-action="Create" method="post" id="posTerminal"
+      data-tax-rate="@setting.TaxRatePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+      data-service-rate="@setting.ServiceChargePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+      data-currency="@setting.CurrencySymbol"
+      data-rounding="@setting.RoundingMode"
+      data-promotions="@promosJson">
+    <div asp-validation-summary="ModelOnly" class="surface-card px-3 py-2 mb-3 text-danger small" style="border-left: 3px solid var(--dot-red);"></div>
+
+    <div class="pos-split">
+        <!-- Left Column (65%): Category Tabs, Search & 3-Col Menu Grid -->
+        <div class="surface-card surface-pad">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                <div class="filter-tabs">
+                    <a href="#" class="filter-tab pos-cat-tab active" data-category="all">All</a>
+                    @foreach (var cat in Model.Categories)
+                    {
+                        <a href="#" class="filter-tab pos-cat-tab" data-category="@cat.Id">@cat.Name</a>
+                    }
+                </div>
+
+                <div style="width: 220px;">
+                    <input type="text" id="posMenuSearch" class="form-control" placeholder="Filter dishes..." />
+                </div>
+            </div>
+
+            <div class="pos-menu-grid">
+                @foreach (var item in Model.AvailableMenuItems)
+                {
+                    var imgSrc = string.IsNullOrWhiteSpace(item.ImageUrl) ? "/images/menu/placeholder.svg" : item.ImageUrl;
+                    <button type="button"
+                            class="pos-dish-tile"
+                            data-id="@item.Id"
+                            data-name="@item.Name"
+                            data-price="@item.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                            data-category="@item.CategoryId">
+                        @if (setting.ShowDishImages)
+                        {
+                            <img src="@imgSrc" alt="@item.Name" class="pos-dish-img" />
+                        }
+                        <div class="w-100">
+                            <div class="fw-medium text-truncate" style="font-size: 13.5px;">@item.Name</div>
+                            <div class="d-flex justify-content-between align-items-center mt-1">
+                                <span class="small text-muted">@(item.Category?.Name ?? "")</span>
+                                <span class="fw-semibold num">@setting.CurrencySymbol@item.Price.ToString("N2")</span>
+                            </div>
+                        </div>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <!-- Right Column (35%): Sticky Live Order Ticket -->
+        <div class="surface-card surface-pad pos-ticket-sticky">
+            <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
+                <h2 class="h6 fw-semibold mb-0">Order #@(((int)(ViewBag.NextOrderNumber ?? 1)).ToString("D2"))</h2>
+                <span class="small text-muted">Tax @setting.TaxRatePercent.ToString("0.##")%</span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="OrderType" class="form-label"></label>
+                <select asp-for="OrderType" asp-items="@(Html.GetEnumSelectList<OrderType>().Where(x => x.Value != ((int)OrderType.Delivery).ToString()))" class="form-select"></select>
+            </div>
+
+            <!-- Live Ticket Items -->
+            <div class="border-top pt-2 mb-3">
+                <div id="posEmptyTicket" class="text-center py-4 small text-muted">
+                    Click any dish on the left to add it to this ticket.
+                </div>
+                <div id="posTicketItems"></div>
+            </div>
+
+            <!-- Totals -->
+            <div class="pt-2 mb-3">
+                <div class="d-flex justify-content-between small py-1">
+                    <span class="text-muted">Subtotal</span>
+                    <span id="posSubtotal" class="fw-medium num">$0.00</span>
+                </div>
+                <input type="hidden" asp-for="DiscountPercent" value="0" />
+                <div class="d-flex justify-content-between small py-1" id="posPromoRow">
+                    <span class="text-muted">Discount</span>
+                    <span id="posPromoAmount" class="text-muted num">-$0.00</span>
+                </div>
+                <div class="d-flex justify-content-between small py-1">
+                    <span class="text-muted">Tax (@setting.TaxRatePercent.ToString("0.##")%)@(setting.ServiceChargePercent > 0 ? $" + Svc ({setting.ServiceChargePercent:0.##}%)" : "")</span>
+                    <span id="posTax" class="fw-medium num">$0.00</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 mt-2 border-top">
+                    <span class="fw-semibold">Grand Total</span>
+                    <span id="posGrandTotal" class="fs-5 fw-semibold num">$0.00</span>
+                </div>
+            </div>
+
+            <button type="button" id="posPayBtn" class="btn btn-mono w-100 py-2">
+                Pay &amp; Place Order
+            </button>
+        </div>
+    </div>
+
+    <input type="hidden" asp-for="PaymentMethod" id="posPaymentMethodInput" value="Cash" />
+    <input type="hidden" asp-for="CashReceived" id="posCashReceivedInput" value="0" />
+</form>
+
+<!-- Payment Method Modal -->
+<div class="modal fade" id="posPaymentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title h6 fw-semibold">Payment &mdash; Order #@(((int)(ViewBag.NextOrderNumber ?? 1)).ToString("D2"))</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex justify-content-between align-items-center p-3 mb-3 rounded-2" style="background-color: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <span class="small text-muted fw-medium">Amount Due</span>
+                    <span id="payModalTotal" class="fs-4 fw-bold num">$0.00</span>
+                </div>
+
+                <label class="form-label">Select Payment Method</label>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <button type="button" class="btn btn-outline-hairline w-100 py-2 pay-method-btn active" data-method="Cash">
+                            Cash
+                        </button>
+                    </div>
+                    <div class="col-6">
+                        <button type="button" class="btn btn-outline-hairline w-100 py-2 pay-method-btn" data-method="KHQR">
+                            KHQR
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Cash Details -->
+                <div id="payCashSection">
+                    <div class="mb-2">
+                        <label for="payCashReceived" class="form-label">Cash Received ($)</label>
+                        <input type="number" id="payCashReceived" class="form-control num" step="0.01" min="0" placeholder="0.00" />
+                    </div>
+                    <div class="d-flex flex-wrap gap-1 mb-2">
+                        <button type="button" class="btn btn-sm btn-outline-hairline pay-quick-cash" data-exact="true">Exact</button>
+                        <button type="button" class="btn btn-sm btn-outline-hairline pay-quick-cash" data-amt="10">$10</button>
+                        <button type="button" class="btn btn-sm btn-outline-hairline pay-quick-cash" data-amt="20">$20</button>
+                        <button type="button" class="btn btn-sm btn-outline-hairline pay-quick-cash" data-amt="50">$50</button>
+                        <button type="button" class="btn btn-sm btn-outline-hairline pay-quick-cash" data-amt="100">$100</button>
+                    </div>
+                    <div class="d-flex justify-content-between small pt-2 border-top">
+                        <span class="text-muted">Change</span>
+                        <span id="payCashChange" class="fw-semibold num">$0.00</span>
+                    </div>
+                </div>
+
+                <!-- KHQR / QR / Bank Details -->
+                <div id="payDigitalSection" class="d-none text-center p-3 rounded-2" style="background-color: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <div class="fw-semibold mb-1" id="payDigitalLabel">Scan KHQR to Pay</div>
+                    <div class="small text-muted">Verify payment confirmation on terminal before completing order.</div>
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="payConfirmSubmitBtn" class="btn btn-mono">Confirm Payment</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

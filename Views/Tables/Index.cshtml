@@ -1,0 +1,203 @@
+@model IEnumerable<DiningTable>
+@{
+    ViewData["Title"] = "Tables";
+    var zones = ViewBag.Zones as List<string> ?? new List<string>();
+    var selectedZone = ViewBag.SelectedZone as string;
+    var selectedStatus = ViewBag.SelectedStatus as TableStatus?;
+    var minSeats = ViewBag.MinSeats as int?;
+    var sort = (ViewBag.Sort as string) ?? "number";
+
+    int totalCount = ViewBag.TotalCount ?? 0;
+    int availableCount = ViewBag.AvailableCount ?? 0;
+    int occupiedCount = ViewBag.OccupiedCount ?? 0;
+    int reservedCount = ViewBag.ReservedCount ?? 0;
+}
+
+<!-- Status Summary & Quick Filter Tabs -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+    <div class="filter-tabs">
+        <a asp-action="Index"
+           asp-route-zone="@selectedZone"
+           asp-route-minSeats="@minSeats"
+           asp-route-sort="@sort"
+           class="filter-tab @(selectedStatus == null ? "active" : "")">
+            All <span class="num">(@totalCount)</span>
+        </a>
+        <a asp-action="Index"
+           asp-route-zone="@selectedZone"
+           asp-route-status="@TableStatus.Available"
+           asp-route-minSeats="@minSeats"
+           asp-route-sort="@sort"
+           class="filter-tab @(selectedStatus == TableStatus.Available ? "active" : "")">
+            <span class="status-dot dot-green"></span>
+            Available <span class="num">(@availableCount)</span>
+        </a>
+        <a asp-action="Index"
+           asp-route-zone="@selectedZone"
+           asp-route-status="@TableStatus.Occupied"
+           asp-route-minSeats="@minSeats"
+           asp-route-sort="@sort"
+           class="filter-tab @(selectedStatus == TableStatus.Occupied ? "active" : "")">
+            <span class="status-dot dot-red"></span>
+            Occupied <span class="num">(@occupiedCount)</span>
+        </a>
+        <a asp-action="Index"
+           asp-route-zone="@selectedZone"
+           asp-route-status="@TableStatus.Reserved"
+           asp-route-minSeats="@minSeats"
+           asp-route-sort="@sort"
+           class="filter-tab @(selectedStatus == TableStatus.Reserved ? "active" : "")">
+            <span class="status-dot dot-amber"></span>
+            Reserved <span class="num">(@reservedCount)</span>
+        </a>
+    </div>
+
+    <div class="small text-muted num">
+        Showing <strong class="text-dark">@Model.Count()</strong> of <strong class="text-dark">@totalCount</strong> tables
+    </div>
+</div>
+
+<!-- Zone, Seats & Sort Controls -->
+<div class="surface-card p-3 mb-4">
+    <form asp-action="Index" method="get" class="row g-2 align-items-end">
+        @if (selectedStatus.HasValue)
+        {
+            <input type="hidden" name="status" value="@selectedStatus" />
+        }
+
+        <div class="col-sm-4 col-md-3">
+            <label class="form-label small text-muted mb-1">Zone</label>
+            <select name="zone" class="form-select" onchange="this.form.submit()">
+                <option value="">All Zones</option>
+                @foreach (var z in zones)
+                {
+                    <option value="@z" selected="@(selectedZone == z)">@z</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-sm-4 col-md-3">
+            <label class="form-label small text-muted mb-1">Seats</label>
+            <select name="minSeats" class="form-select" onchange="this.form.submit()">
+                <option value="">Any Capacity</option>
+                <option value="2" selected="@(minSeats == 2)">2+ Seats</option>
+                <option value="4" selected="@(minSeats == 4)">4+ Seats</option>
+                <option value="6" selected="@(minSeats == 6)">6+ Seats</option>
+            </select>
+        </div>
+
+        <div class="col-sm-4 col-md-4">
+            <label class="form-label small text-muted mb-1">Sort By</label>
+            <select name="sort" class="form-select" onchange="this.form.submit()">
+                <option value="number" selected="@(sort == "number")">Table Number (T-01 → T-10)</option>
+                <option value="available_first" selected="@(sort == "available_first")">Status: Available First</option>
+                <option value="occupied_first" selected="@(sort == "occupied_first")">Status: Occupied First</option>
+                <option value="seats_asc" selected="@(sort == "seats_asc")">Seats: Low to High</option>
+                <option value="seats_desc" selected="@(sort == "seats_desc")">Seats: High to Low</option>
+            </select>
+        </div>
+
+        <div class="col-md-2 d-flex gap-2">
+            <a asp-action="Index" class="btn btn-outline-hairline w-100">Reset</a>
+        </div>
+    </form>
+</div>
+
+<!-- Floor-Plan Table Grid -->
+@if (!Model.Any())
+{
+    <div class="surface-card p-5 text-center text-muted">
+        No tables match your current filter.
+    </div>
+}
+else
+{
+    <div class="table-grid">
+        @foreach (var table in Model)
+        {
+            var cardStateClass = table.Status switch
+            {
+                TableStatus.Available => "table-tile-available",
+                TableStatus.Occupied => "table-tile-occupied",
+                _ => "table-tile-reserved"
+            };
+            var pillClass = table.Status switch
+            {
+                TableStatus.Available => "table-pill-available",
+                TableStatus.Occupied => "table-pill-occupied",
+                _ => "table-pill-reserved"
+            };
+            var dotClass = table.Status switch
+            {
+                TableStatus.Available => "dot-green",
+                TableStatus.Occupied => "dot-red",
+                _ => "dot-amber"
+            };
+
+            <div class="table-tile @cardStateClass">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <span class="fs-4 fw-bold num">@table.TableNumber</span>
+                        <span class="table-status-pill @pillClass">
+                            <span class="status-dot @dotClass"></span>
+                            @table.Status
+                        </span>
+                    </div>
+                    <div class="small text-muted mt-1">@table.Zone &middot; <span class="num">@table.Seats</span> seats</div>
+                </div>
+
+                @if (table.Status == TableStatus.Occupied)
+                {
+                    <div class="d-flex gap-2 pt-2 border-top">
+                        <form asp-action="SetStatus" method="post" class="flex-grow-1">
+                            <input type="hidden" name="id" value="@table.Id" />
+                            <input type="hidden" name="newStatus" value="@TableStatus.Available" />
+                            <input type="hidden" name="zone" value="@selectedZone" />
+                            <input type="hidden" name="status" value="@selectedStatus" />
+                            <input type="hidden" name="minSeats" value="@minSeats" />
+                            <input type="hidden" name="sort" value="@sort" />
+                            <button type="submit" class="btn btn-sm btn-outline-hairline w-100">Mark Available</button>
+                        </form>
+                    </div>
+                }
+                else if (table.Status == TableStatus.Available)
+                {
+                    <div class="d-flex gap-2 pt-2 border-top">
+                        <form asp-action="SetStatus" method="post" class="flex-grow-1">
+                            <input type="hidden" name="id" value="@table.Id" />
+                            <input type="hidden" name="newStatus" value="@TableStatus.Occupied" />
+                            <input type="hidden" name="zone" value="@selectedZone" />
+                            <input type="hidden" name="status" value="@selectedStatus" />
+                            <input type="hidden" name="minSeats" value="@minSeats" />
+                            <input type="hidden" name="sort" value="@sort" />
+                            <button type="submit" class="btn btn-sm btn-mono w-100">Mark Occupied</button>
+                        </form>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex gap-2 pt-2 border-top">
+                        <form asp-action="SetStatus" method="post" class="flex-grow-1">
+                            <input type="hidden" name="id" value="@table.Id" />
+                            <input type="hidden" name="newStatus" value="@TableStatus.Occupied" />
+                            <input type="hidden" name="zone" value="@selectedZone" />
+                            <input type="hidden" name="status" value="@selectedStatus" />
+                            <input type="hidden" name="minSeats" value="@minSeats" />
+                            <input type="hidden" name="sort" value="@sort" />
+                            <button type="submit" class="btn btn-sm btn-mono w-100">Mark Occupied</button>
+                        </form>
+                        <form asp-action="SetStatus" method="post">
+                            <input type="hidden" name="id" value="@table.Id" />
+                            <input type="hidden" name="newStatus" value="@TableStatus.Available" />
+                            <input type="hidden" name="zone" value="@selectedZone" />
+                            <input type="hidden" name="status" value="@selectedStatus" />
+                            <input type="hidden" name="minSeats" value="@minSeats" />
+                            <input type="hidden" name="sort" value="@sort" />
+                            <button type="submit" class="btn btn-sm btn-outline-hairline">Release</button>
+                        </form>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}

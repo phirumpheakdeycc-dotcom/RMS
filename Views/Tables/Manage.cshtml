@@ -1,0 +1,320 @@
+@model IEnumerable<DiningTable>
+@{
+    ViewData["Title"] = "Table Management";
+    var searchTerm = ViewBag.SearchTerm as string;
+    var selectedZone = ViewBag.SelectedZone as string;
+    var sort = (ViewBag.Sort as string) ?? "number";
+    var zones = ViewBag.Zones as List<string> ?? new List<string>();
+    var tableZones = ViewBag.TableZones as List<TableZone> ?? new List<TableZone>();
+}
+
+<div class="surface-card p-3 mb-4">
+    <form asp-action="Manage" method="get" class="row g-2 align-items-center">
+        <div class="col-md-3">
+            <input type="text" name="searchTerm" value="@searchTerm" class="form-control" placeholder="Search table or zone..." />
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <select name="zone" class="form-select" onchange="this.form.submit()">
+                <option value="">All Zones</option>
+                @foreach (var z in zones)
+                {
+                    <option value="@z" selected="@(selectedZone == z)">@z</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-2">
+            <select name="sort" class="form-select" onchange="this.form.submit()">
+                <option value="number" selected="@(sort == "number")">Table Number</option>
+                <option value="zone" selected="@(sort == "zone")">Zone</option>
+                <option value="seats_asc" selected="@(sort == "seats_asc")">Seats: Low to High</option>
+                <option value="seats_desc" selected="@(sort == "seats_desc")">Seats: High to Low</option>
+            </select>
+        </div>
+        <div class="col-md-5 d-flex align-items-center gap-2">
+            <button type="submit" class="btn btn-outline-hairline">Filter</button>
+            <a asp-action="Manage" class="btn btn-outline-hairline">Reset</a>
+            <button type="button" class="btn btn-outline-hairline ms-auto" data-bs-toggle="modal" data-bs-target="#manageZonesModal">
+                Zone
+            </button>
+            <button type="button" class="btn btn-mono" data-bs-toggle="modal" data-bs-target="#createTableModal">
+                + Add Table
+            </button>
+        </div>
+    </form>
+</div>
+
+<div class="surface-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="clean-table">
+            <thead>
+                <tr>
+                    <th>Table</th>
+                    <th>Zone</th>
+                    <th class="text-end">Seats</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr>
+                        <td colspan="5" class="text-center py-5 text-muted">No tables match your filter.</td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var table in Model)
+                    {
+                        var dotClass = table.Status switch
+                        {
+                            TableStatus.Available => "dot-green",
+                            TableStatus.Occupied => "dot-red",
+                            _ => "dot-amber"
+                        };
+                        <tr>
+                            <td class="fw-semibold num">@table.TableNumber</td>
+                            <td class="text-muted">@table.Zone</td>
+                            <td class="text-end num">@table.Seats</td>
+                            <td>
+                                <span class="status-label">
+                                    <span class="status-dot @dotClass"></span>
+                                    @table.Status
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-hairline"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#editTableModal"
+                                            data-id="@table.Id"
+                                            data-number="@table.TableNumber"
+                                            data-zone="@table.Zone"
+                                            data-seats="@table.Seats">
+                                        Edit
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-hairline text-danger"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#deleteTableModal"
+                                            data-id="@table.Id"
+                                            data-number="@table.TableNumber"
+                                            data-occupied="@(table.Status == TableStatus.Occupied ? "true" : "false")">
+                                        Delete
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Create Table Modal (Select Zone First) -->
+<div class="modal fade" id="createTableModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="CreateTable" method="post">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold">Add Table</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="createTblZone" class="form-label">Zone</label>
+                        <select id="createTblZone" name="zone" class="form-select" required>
+                            <option value="">-- Select Zone First --</option>
+                            @foreach (var z in zones)
+                            {
+                                <option value="@z">@z</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-7">
+                            <label for="createTblNum" class="form-label">Table Number</label>
+                            <input type="text" id="createTblNum" name="tableNumber" class="form-control" maxlength="20" placeholder="e.g., T-11" disabled required />
+                        </div>
+                        <div class="col-5">
+                            <label for="createTblSeats" class="form-label">Seats</label>
+                            <input type="number" id="createTblSeats" name="seats" class="form-control num" min="1" max="20" value="4" disabled required />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" id="createTblSubmit" class="btn btn-mono" disabled>Save Table</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Table Modal -->
+<div class="modal fade" id="editTableModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="EditTable" method="post">
+                <input type="hidden" id="editTblId" name="id" />
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold">Edit Table</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="editTblZone" class="form-label">Zone</label>
+                        <select id="editTblZone" name="zone" class="form-select" required>
+                            @foreach (var z in zones)
+                            {
+                                <option value="@z">@z</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-7">
+                            <label for="editTblNum" class="form-label">Table Number</label>
+                            <input type="text" id="editTblNum" name="tableNumber" class="form-control" maxlength="20" required />
+                        </div>
+                        <div class="col-5">
+                            <label for="editTblSeats" class="form-label">Seats</label>
+                            <input type="number" id="editTblSeats" name="seats" class="form-control num" min="1" max="20" required />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-mono">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Table Modal -->
+<div class="modal fade" id="deleteTableModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="DeleteTable" method="post">
+                <input type="hidden" id="deleteTblId" name="id" />
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold text-danger">Delete Table</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">Are you sure you want to delete table <strong class="text-dark" id="deleteTblNum"></strong>?</p>
+                    <div id="deleteTblWarn" class="small text-danger d-none">
+                        This table is currently occupied and cannot be deleted.
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" id="deleteTblConfirmBtn" class="btn btn-mono">Confirm Delete</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Manage Zones Modal -->
+<div class="modal fade" id="manageZonesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title h6 fw-semibold">Table Zones</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form asp-action="CreateZone" method="post" class="d-flex gap-2 mb-3">
+                    <input type="text" name="name" class="form-control" maxlength="40" placeholder="New zone name..." required />
+                    <button type="submit" class="btn btn-mono">Add</button>
+                </form>
+
+                <div id="zoneDeleteConfirmBox" class="d-none p-2 mb-3 rounded-2 d-flex align-items-center justify-content-between gap-2" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
+                    <span class="small text-danger">Delete <strong id="zoneDeleteName"></strong>?</span>
+                    <form asp-action="DeleteZone" method="post" class="d-flex gap-1 m-0">
+                        <input type="hidden" id="zoneDeleteId" name="id" />
+                        <button type="button" class="btn btn-sm btn-outline-hairline" onclick="document.getElementById('zoneDeleteConfirmBox').classList.add('d-none')">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-mono">Confirm Delete</button>
+                    </form>
+                </div>
+
+                <div class="border rounded-2" style="max-height: 300px; overflow-y: auto;">
+                    @if (!tableZones.Any())
+                    {
+                        <div class="p-3 text-center small text-muted">No zones yet.</div>
+                    }
+                    else
+                    {
+                        foreach (var z in tableZones)
+                        {
+                            <div class="d-flex align-items-center justify-content-between gap-2 p-2 border-bottom">
+                                <form asp-action="EditZone" method="post" class="d-flex align-items-center gap-2 flex-grow-1 m-0">
+                                    <input type="hidden" name="id" value="@z.Id" />
+                                    <input type="text" name="name" value="@z.Name" class="form-control form-control-sm" maxlength="40" required />
+                                    <button type="submit" class="btn btn-sm btn-outline-hairline">Save</button>
+                                </form>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-hairline text-danger"
+                                        onclick="askDeleteZone(@z.Id, '@Html.Raw(z.Name.Replace("'", "\\'"))')">
+                                    Delete
+                                </button>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById("createTblZone")?.addEventListener("change", function () {
+            const disabled = !this.value;
+            document.getElementById("createTblNum").disabled = disabled;
+            document.getElementById("createTblSeats").disabled = disabled;
+            document.getElementById("createTblSubmit").disabled = disabled;
+        });
+
+        document.getElementById("createTableModal")?.addEventListener("hidden.bs.modal", function () {
+            document.getElementById("createTblZone").value = "";
+            document.getElementById("createTblNum").value = "";
+            document.getElementById("createTblNum").disabled = true;
+            document.getElementById("createTblSeats").disabled = true;
+            document.getElementById("createTblSubmit").disabled = true;
+        });
+
+        document.getElementById("editTableModal")?.addEventListener("show.bs.modal", function (e) {
+            const btn = e.relatedTarget;
+            document.getElementById("editTblId").value = btn.getAttribute("data-id");
+            document.getElementById("editTblNum").value = btn.getAttribute("data-number");
+            document.getElementById("editTblZone").value = btn.getAttribute("data-zone");
+            document.getElementById("editTblSeats").value = btn.getAttribute("data-seats");
+        });
+
+        document.getElementById("deleteTableModal")?.addEventListener("show.bs.modal", function (e) {
+            const btn = e.relatedTarget;
+            const occupied = btn.getAttribute("data-occupied") === "true";
+            document.getElementById("deleteTblId").value = btn.getAttribute("data-id");
+            document.getElementById("deleteTblNum").textContent = btn.getAttribute("data-number");
+            document.getElementById("deleteTblWarn").classList.toggle("d-none", !occupied);
+            document.getElementById("deleteTblConfirmBtn").disabled = occupied;
+        });
+
+        function askDeleteZone(id, name) {
+            document.getElementById("zoneDeleteId").value = id;
+            document.getElementById("zoneDeleteName").textContent = name;
+            document.getElementById("zoneDeleteConfirmBox").classList.remove("d-none");
+        }
+
+        document.getElementById("manageZonesModal")?.addEventListener("hidden.bs.modal", function () {
+            document.getElementById("zoneDeleteConfirmBox")?.classList.add("d-none");
+        });
+    </script>
+}

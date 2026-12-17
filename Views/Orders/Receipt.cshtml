@@ -1,0 +1,100 @@
+@model Order
+@using Microsoft.EntityFrameworkCore
+@inject RestaurantManagement.Data.ApplicationDbContext DbContext
+@{
+    ViewData["Title"] = $"Receipt #{Model.Id}";
+    var appSetting = DbContext.AppSettings.AsNoTracking().FirstOrDefault() ?? new AppSetting();
+    var taxLabel = $"Tax ({appSetting.TaxRatePercent:0.##}%)" + (appSetting.ServiceChargePercent > 0 ? $" + Svc ({appSetting.ServiceChargePercent:0.##}%)" : "");
+}
+
+<div class="d-flex justify-content-center gap-2 mb-4 no-print">
+    <a asp-action="Index" class="btn btn-outline-hairline">Back to Order</a>
+    <button type="button" onclick="window.print()" class="btn btn-mono">Print Receipt</button>
+</div>
+
+<div class="receipt-paper">
+    <div class="text-center mb-3">
+        <div class="fw-bold fs-6">BISTRO POS</div>
+        <div class="text-muted small">Group 7 Restaurant Management</div>
+        <div class="mt-2 py-1 border-top border-bottom">
+            <div class="small text-muted">ORDER NUMBER</div>
+            <div class="fw-bold fs-3 num">#@((Model.DailyOrderNumber > 0 ? Model.DailyOrderNumber : Model.Id).ToString("D2"))</div>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-between small">
+        <span>Ticket ID:</span>
+        <span class="num">#@Model.Id</span>
+    </div>
+    <div class="d-flex justify-content-between small">
+        <span>Date:</span>
+        <span class="num">@Model.OrderDate.ToString("yyyy-MM-dd HH:mm")</span>
+    </div>
+    <div class="d-flex justify-content-between small">
+        <span>Service:</span>
+        <span>@Model.OrderType @(Model.OrderType == OrderType.Delivery && !string.IsNullOrWhiteSpace(Model.TableOrRider) ? $"({Model.TableOrRider})" : "")</span>
+    </div>
+    <div class="d-flex justify-content-between small">
+        <span>Payment:</span>
+        <span>@(Model.IsPaid || Model.Status == OrderStatus.Paid ? $"Paid ({Model.PaymentMethod})" : "Unpaid")</span>
+    </div>
+
+    <div class="receipt-divider"></div>
+
+    <div class="d-flex justify-content-between small fw-bold mb-2">
+        <span>ITEM</span>
+        <span>AMOUNT</span>
+    </div>
+
+    @foreach (var item in Model.OrderItems)
+    {
+        <div class="d-flex justify-content-between small py-1">
+            <span>@(item.Quantity)x @(item.MenuItem?.Name ?? $"Item #{item.MenuItemId}")</span>
+            <span class="num">@((item.Quantity * item.UnitPrice).ToString("C2"))</span>
+        </div>
+    }
+
+    <div class="receipt-divider"></div>
+
+    <div class="d-flex justify-content-between small py-1">
+        <span>Subtotal</span>
+        <span class="num">@Model.Subtotal.ToString("C2")</span>
+    </div>
+    @if (Model.DiscountAmount > 0)
+    {
+        <div class="d-flex justify-content-between small py-1">
+            <span>Discount (@Model.DiscountPercent.ToString("0.##")%)</span>
+            <span class="num">-@Model.DiscountAmount.ToString("C2")</span>
+        </div>
+    }
+    <div class="d-flex justify-content-between small py-1">
+        <span>@taxLabel</span>
+        <span class="num">@Model.TaxAmount.ToString("C2")</span>
+    </div>
+
+    <div class="receipt-divider"></div>
+
+    <div class="d-flex justify-content-between fw-bold fs-6">
+        <span>TOTAL</span>
+        <span class="num">@Model.TotalAmount.ToString("C2")</span>
+    </div>
+    @if (Model.PaymentMethod == "Cash")
+    {
+        var cashRec = Model.CashReceived > 0 ? Model.CashReceived : Model.TotalAmount;
+        <div class="d-flex justify-content-between small py-1 mt-1">
+            <span>Cash Received</span>
+            <span class="num">@cashRec.ToString("C2")</span>
+        </div>
+        <div class="d-flex justify-content-between small py-1">
+            <span>Change</span>
+            <span class="fw-semibold num">@Model.ChangeAmount.ToString("C2")</span>
+        </div>
+    }
+
+    <div class="receipt-divider"></div>
+
+    <div class="text-center small text-muted mt-3">
+        Thank you for dining with us!<br />
+        Status: @Model.Status
+    </div>
+</div>

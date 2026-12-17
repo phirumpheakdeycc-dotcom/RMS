@@ -1,0 +1,64 @@
+@model AppSetting
+@{
+    ViewData["Title"] = "System Interface";
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="surface-card surface-pad">
+            <h2 class="h6 fw-semibold pb-3 mb-4 border-bottom">Appearance, Theme &amp; Language</h2>
+
+            <form asp-action="Interface" method="post">
+                <input type="hidden" asp-for="Id" />
+
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label asp-for="Language" class="form-label">Interface Language</label>
+                        <select asp-for="Language" class="form-select">
+                            <option value="en">English (EN)</option>
+                            <option value="km">ខ្មែរ / Khmer (KM)</option>
+                            <option value="zh">中文 / Chinese (ZH)</option>
+                            <option value="fr">Français (FR)</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-6">
+                        <label asp-for="ThemeMode" class="form-label">Theme Mode</label>
+                        <select asp-for="ThemeMode" class="form-select">
+                            <option value="light">Light Mode</option>
+                            <option value="dark">Dark Mode</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label asp-for="AccentColor" class="form-label">Primary Accent Color</label>
+                        <select asp-for="AccentColor" class="form-select">
+                            <option value="#18181B">Charcoal (#18181B)</option>
+                            <option value="#2563EB">Ocean Blue (#2563EB)</option>
+                            <option value="#059669">Emerald (#059669)</option>
+                            <option value="#D97706">Warm Amber (#D97706)</option>
+                            <option value="#DC2626">Crimson (#DC2626)</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-6">
+                        <label asp-for="UiDensity" class="form-label">UI Density</label>
+                        <select asp-for="UiDensity" class="form-select">
+                            <option value="comfortable">Comfortable (Default)</option>
+                            <option value="compact">Compact (High Density)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-check form-switch mb-4 pt-2">
+                    <input asp-for="ShowDishImages" class="form-check-input" />
+                    <label asp-for="ShowDishImages" class="form-check-label small">Show dish photos on POS menu grid</label>
+                </div>
+
+                <div class="d-flex justify-content-end pt-3 border-top">
+                    <button type="submit" class="btn btn-mono">Save Interface Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
