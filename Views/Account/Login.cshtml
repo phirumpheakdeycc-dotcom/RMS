@@ -3,6 +3,7 @@
 @{
     Layout = null;
     var appSetting = DbContext.AppSettings.AsNoTracking().FirstOrDefault() ?? new AppSetting();
+    var accent = string.IsNullOrWhiteSpace(appSetting.AccentColor) ? "#18181B" : appSetting.AccentColor;
 }
 <!DOCTYPE html>
 <html lang="@(appSetting.Language ?? "en")" data-theme="@appSetting.ThemeMode">
@@ -13,53 +14,220 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @if (accent != "#18181B")
+    {
+        <style>
+            :root, [data-theme="dark"] {
+                --mono-dark: @accent;
+                --mono-hover: @accent;
+            }
+            [data-theme="dark"] .btn-mono { color: #FFFFFF; }
+        </style>
+    }
+    <style>
+        .login-shell {
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            background-color: var(--bg-canvas);
+        }
+        .login-brand-pane {
+            background-color: var(--bg-surface);
+            border-right: 1px solid var(--border-hairline);
+            padding: 48px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .login-form-pane {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 32px;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 400px;
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-hairline);
+            border-radius: 12px;
+            padding: 32px;
+        }
+        .login-feature-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border-row);
+        }
+        .login-feature-item:last-child {
+            border-bottom: none;
+        }
+        .login-feature-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            border: 1px solid var(--border-hairline);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            color: var(--text-primary);
+        }
+        @@media (max-width: 991.98px) {
+            .login-shell {
+                grid-template-columns: 1fr;
+            }
+            .login-brand-pane {
+                display: none;
+            }
+        }
+    </style>
 </head>
-<body class="d-flex align-items-center justify-content-center min-vh-100 p-3">
-    <div class="surface-card surface-pad" style="width: 100%; max-width: 400px;">
-        <div class="d-flex align-items-center gap-2 pb-3 mb-4 border-bottom">
-            @if (!string.IsNullOrWhiteSpace(appSetting.LogoUrl))
-            {
-                <img src="@appSetting.LogoUrl" alt="@appSetting.RestaurantName" class="sidebar-brand-logo" />
-            }
-            else
-            {
-                <span class="sidebar-brand-logo-fallback"><i class="bi bi-shop"></i></span>
-            }
-            <div>
-                <div class="fw-semibold">@appSetting.RestaurantName</div>
-                <div class="small text-muted">Staff Sign In</div>
+<body>
+    <div class="login-shell">
+        <!-- Left Brand & Overview Pane -->
+        <div class="login-brand-pane">
+            <div class="d-flex align-items-center gap-2">
+                @if (!string.IsNullOrWhiteSpace(appSetting.LogoUrl))
+                {
+                    <img src="@appSetting.LogoUrl" alt="@appSetting.RestaurantName" class="sidebar-brand-logo" style="width: 36px; height: 36px;" />
+                }
+                else
+                {
+                    <span class="sidebar-brand-logo-fallback" style="width: 36px; height: 36px; font-size: 17px;"><i class="bi bi-shop"></i></span>
+                }
+                <span class="fs-5 fw-semibold">@appSetting.RestaurantName</span>
+            </div>
+
+            <div style="max-width: 420px;">
+                <h1 class="h3 fw-semibold mb-3" style="letter-spacing: -0.02em;">
+                    Fast, unified restaurant operations.
+                </h1>
+                <p class="text-muted mb-4">
+                    Manage POS orders, kitchen &amp; drink prep queues, floor tables, recipe inventory, and live reports from one workspace.
+                </p>
+
+                <div>
+                    <div class="login-feature-item">
+                        <span class="login-feature-icon"><i class="bi bi-plus-square"></i></span>
+                        <div>
+                            <div class="fw-medium small">Split-Screen POS &amp; Combos</div>
+                            <div class="small text-muted">Instant order numbering, Cash &amp; KHQR payments, and auto-promotions.</div>
+                        </div>
+                    </div>
+                    <div class="login-feature-item">
+                        <span class="login-feature-icon"><i class="bi bi-columns-gap"></i></span>
+                        <div>
+                            <div class="fw-medium small">Food Kitchen &amp; Drink Prep</div>
+                            <div class="small text-muted">Station-split queues with item-by-item prep and voice callouts.</div>
+                        </div>
+                    </div>
+                    <div class="login-feature-item">
+                        <span class="login-feature-icon"><i class="bi bi-shield-check"></i></span>
+                        <div>
+                            <div class="fw-medium small">Role-Based Access &amp; Audit Log</div>
+                            <div class="small text-muted">Granular permissions per role with full system activity tracking.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="small text-muted">
+                &copy; @DateTime.Now.Year @appSetting.RestaurantName &bull; Restaurant Management System
             </div>
         </div>
 
-        @if (ViewBag.Error is string err)
-        {
-            <div class="p-2 mb-3 rounded-2 small text-danger" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
-                @err
+        <!-- Right Sign-In Form Pane -->
+        <div class="login-form-pane">
+            <div class="login-card">
+                <div class="d-flex align-items-center gap-2 pb-3 mb-4 border-bottom d-lg-none">
+                    @if (!string.IsNullOrWhiteSpace(appSetting.LogoUrl))
+                    {
+                        <img src="@appSetting.LogoUrl" alt="@appSetting.RestaurantName" class="sidebar-brand-logo" />
+                    }
+                    else
+                    {
+                        <span class="sidebar-brand-logo-fallback"><i class="bi bi-shop"></i></span>
+                    }
+                    <div class="fw-semibold">@appSetting.RestaurantName</div>
+                </div>
+
+                <h2 class="h5 fw-semibold mb-1">Welcome back</h2>
+                <p class="small text-muted mb-4">Sign in with your staff account to continue.</p>
+
+                @if (ViewBag.Error is string err)
+                {
+                    <div class="p-2 px-3 mb-3 rounded-2 small text-danger d-flex align-items-center gap-2" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
+                        <i class="bi bi-exclamation-circle"></i>
+                        <span>@err</span>
+                    </div>
+                }
+
+                <form asp-action="Login" method="post">
+                    <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+
+                    <div class="mb-3">
+                        <label for="usernameInput" class="form-label">Username</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-transparent"><i class="bi bi-person text-muted"></i></span>
+                            <input type="text" id="usernameInput" name="username" class="form-control" required autofocus placeholder="Enter username" />
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="passwordInput" class="form-label">Password</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-transparent"><i class="bi bi-lock text-muted"></i></span>
+                            <input type="password" id="passwordInput" name="password" class="form-control" required placeholder="Enter password" />
+                            <button type="button" class="btn btn-outline-hairline" id="togglePwdBtn" aria-label="Show password">
+                                <i class="bi bi-eye" id="togglePwdIcon"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-mono w-100 py-2 fw-medium">Sign In</button>
+                </form>
+
+                <div class="mt-4 pt-3 border-top">
+                    <div class="small text-muted mb-2">Quick Fill Demo Account:</div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-hairline quick-fill-btn" data-user="admin" data-pass="admin123">
+                            Admin
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-hairline quick-fill-btn" data-user="cashier" data-pass="cashier123">
+                            Cashier
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-hairline quick-fill-btn" data-user="kitchen" data-pass="kitchen123">
+                            Kitchen
+                        </button>
+                    </div>
+                </div>
             </div>
-        }
-
-        <form asp-action="Login" method="post">
-            <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
-
-            <div class="mb-3">
-                <label for="username" class="form-label">Username</label>
-                <input type="text" id="username" name="username" class="form-control" required autofocus placeholder="Enter username" />
-            </div>
-
-            <div class="mb-4">
-                <label for="password" class="form-label">Password</label>
-                <input type="password" id="password" name="password" class="form-control" required placeholder="Enter password" />
-            </div>
-
-            <button type="submit" class="btn btn-mono w-100 py-2">Sign In</button>
-        </form>
-
-        <div class="mt-4 pt-3 border-top small text-muted">
-            <div class="fw-medium mb-1">Default Accounts:</div>
-            <div class="num">Admin: <code>admin</code> / <code>admin123</code></div>
-            <div class="num">Cashier: <code>cashier</code> / <code>cashier123</code></div>
-            <div class="num">Kitchen: <code>kitchen</code> / <code>kitchen123</code></div>
         </div>
     </div>
+
+    <script>
+        (function () {
+            const pwdInput = document.getElementById("passwordInput");
+            const toggleBtn = document.getElementById("togglePwdBtn");
+            const toggleIcon = document.getElementById("togglePwdIcon");
+            if (toggleBtn && pwdInput && toggleIcon) {
+                toggleBtn.addEventListener("click", () => {
+                    const isPwd = pwdInput.type === "password";
+                    pwdInput.type = isPwd ? "text" : "password";
+                    toggleIcon.className = isPwd ? "bi bi-eye-slash" : "bi bi-eye";
+                });
+            }
+
+            const userInput = document.getElementById("usernameInput");
+            document.querySelectorAll(".quick-fill-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    if (userInput) userInput.value = btn.getAttribute("data-user") || "";
+                    if (pwdInput) pwdInput.value = btn.getAttribute("data-pass") || "";
+                });
+            });
+        })();
+    </script>
 </body>
 </html>

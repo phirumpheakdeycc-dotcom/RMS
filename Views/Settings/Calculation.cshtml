@@ -8,7 +8,7 @@
     var itemMap = menuItems.ToDictionary(m => m.Id, m => m.Name);
 }
 
-<form asp-action="SaveCalculation" method="post">
+<form asp-action="SaveCalculation" method="post" data-confirm="Save system calculation settings?">
     <input type="hidden" asp-for="Id" />
 
     <div class="row g-4 mb-4">
@@ -159,24 +159,18 @@
                                 </span>
                             </td>
                             <td class="text-end">
-                                <div class="d-inline-flex align-items-center gap-1" id="promoActions_@p.Id">
-                                    <form asp-action="TogglePromotion" method="post" class="m-0">
+                                <div class="d-inline-flex align-items-center gap-1">
+                                    <form asp-action="TogglePromotion" method="post" class="m-0"
+                                          data-confirm="@(p.IsActive ? $"Pause promotion \"{p.Name}\"?" : $"Enable promotion \"{p.Name}\"?")">
                                         <input type="hidden" name="id" value="@p.Id" />
                                         <button type="submit" class="btn btn-sm btn-outline-hairline">
                                             @(p.IsActive ? "Pause" : "Enable")
                                         </button>
                                     </form>
-                                    <button type="button" class="btn btn-sm btn-outline-hairline text-danger"
-                                            onclick="showPromoDeleteConfirm(@p.Id)">
-                                        Delete
-                                    </button>
-                                </div>
-                                <div class="d-none d-inline-flex align-items-center gap-1" id="promoConfirm_@p.Id">
-                                    <span class="small text-danger me-1">Delete?</span>
-                                    <button type="button" class="btn btn-sm btn-outline-hairline" onclick="hidePromoDeleteConfirm(@p.Id)">No</button>
-                                    <form asp-action="DeletePromotion" method="post" class="m-0">
+                                    <form asp-action="DeletePromotion" method="post" class="m-0"
+                                          data-confirm="@($"Delete promotion \"{p.Name}\"?")" data-confirm-danger="true">
                                         <input type="hidden" name="id" value="@p.Id" />
-                                        <button type="submit" class="btn btn-sm btn-danger">Yes</button>
+                                        <button type="submit" class="btn btn-sm btn-outline-hairline text-danger">Delete</button>
                                     </form>
                                 </div>
                             </td>

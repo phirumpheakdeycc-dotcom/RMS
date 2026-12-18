@@ -742,7 +742,7 @@ public class OrdersController : Controller
         return RedirectToAction(nameof(Kitchen), new { station });
     }
 
-    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
+    [RestaurantManagement.Services.PermissionAuthorize("OrderCancel")]
     public async Task<IActionResult> Delete(int? id)
     {
         if (id == null) return NotFound();
@@ -759,7 +759,7 @@ public class OrdersController : Controller
 
     [HttpPost, ActionName("Delete")]
     [ValidateAntiForgeryToken]
-    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
+    [RestaurantManagement.Services.PermissionAuthorize("OrderCancel")]
     public async Task<IActionResult> DeleteConfirmed(int id, string? cancelNote)
     {
         var order = await _context.Orders.FindAsync(id);

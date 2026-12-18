@@ -9,6 +9,7 @@ public static class PermissionCatalog
         ("Dashboard", "Dashboard", "View KPI metrics, charts, and recent orders"),
         ("POS", "POS / New Order", "Create and edit orders on the POS terminal"),
         ("Orders", "Orders", "View order list, details, receipts, pay, and cancel/refund"),
+        ("OrderCancel", "Delete / Cancel Order", "Cancel and refund orders"),
         ("Kitchen", "Kitchen & Drink Queue", "Manage Food Kitchen and Drink Prep queues"),
         ("Tables", "Tables", "View floor plan and manage tables & zones"),
         ("Menu", "Menu & Categories", "Manage menu items, categories, and recipes"),

@@ -1,4 +1,5 @@
 @model OrderListViewModel
+@using System.Security.Claims
 @using Microsoft.EntityFrameworkCore
 @inject RestaurantManagement.Data.ApplicationDbContext DbContext
 @{
@@ -7,6 +8,16 @@
     var endRecord = Math.Min(Model.CurrentPage * Model.PageSize, Model.TotalCount);
     var appSetting = DbContext.AppSettings.AsNoTracking().FirstOrDefault() ?? new AppSetting();
     var taxLabel = $"Tax ({appSetting.TaxRatePercent:0.##}%)" + (appSetting.ServiceChargePercent > 0 ? $" + Svc ({appSetting.ServiceChargePercent:0.##}%)" : "");
+
+    bool canCancelOrder = false;
+    if (User.Identity?.IsAuthenticated == true && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
+    {
+        canCancelOrder = DbContext.AppUsers
+            .AsNoTracking()
+            .Where(u => u.Id == uid && u.IsActive)
+            .SelectMany(u => u.Role!.Permissions)
+            .Any(p => p.PermissionKey == "OrderCancel");
+    }
 }
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
@@ -68,7 +79,7 @@
             </select>
         </div>
         <div class="col-6 col-md-2 d-flex gap-2">
-            <button type="submit" class="btn btn-mono flex-grow-1">Apply</button>
+            <button type="submit" class="btn btn-mono flex-grow-1">Filter</button>
             <a asp-action="Index" asp-route-status="@Model.StatusFilter" class="btn btn-outline-hairline">Reset</a>
         </div>
     </form>
@@ -389,6 +400,7 @@ else
             return await resp.json();
         }
 
+        const canCancelOrder = @(canCancelOrder ? "true" : "false");
         let currentDetailOrder = null;
 
         async function openOrderDetailModal(id) {
@@ -409,7 +421,7 @@ else
             }
 
             const deleteBtn = document.getElementById("detDeleteBtn");
-            if (data.status === "Canceled") {
+            if (!canCancelOrder || data.status === "Canceled") {
                 deleteBtn.classList.add("d-none");
             } else {
                 deleteBtn.classList.remove("d-none");

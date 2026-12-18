@@ -1,10 +1,22 @@
 @model Order
+@using System.Security.Claims
 @using Microsoft.EntityFrameworkCore
 @inject RestaurantManagement.Data.ApplicationDbContext DbContext
 @{
     ViewData["Title"] = $"Order #{Model.Id}";
     var appSetting = DbContext.AppSettings.AsNoTracking().FirstOrDefault() ?? new AppSetting();
     var taxLabel = $"Tax ({appSetting.TaxRatePercent:0.##}%)" + (appSetting.ServiceChargePercent > 0 ? $" + Svc ({appSetting.ServiceChargePercent:0.##}%)" : "");
+
+    bool canCancelOrder = false;
+    if (User.Identity?.IsAuthenticated == true && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
+    {
+        canCancelOrder = DbContext.AppUsers
+            .AsNoTracking()
+            .Where(u => u.Id == uid && u.IsActive)
+            .SelectMany(u => u.Role!.Permissions)
+            .Any(p => p.PermissionKey == "OrderCancel");
+    }
+
     var dotClass = Model.Status switch
     {
         OrderStatus.Ready or OrderStatus.Served or OrderStatus.Paid => "dot-green",
@@ -83,7 +95,10 @@
             <div class="d-flex flex-wrap justify-content-between gap-2">
                 <a asp-action="Index" class="btn btn-outline-hairline">Back</a>
                 <div class="d-flex flex-wrap gap-2">
-                    <button type="button" class="btn btn-outline-hairline text-danger" data-bs-toggle="modal" data-bs-target="#deleteOrderModal">Delete</button>
+                    @if (canCancelOrder)
+                    {
+                        <button type="button" class="btn btn-outline-hairline text-danger" data-bs-toggle="modal" data-bs-target="#deleteOrderModal">Delete</button>
+                    }
                     @if (!(Model.IsPaid || Model.Status == OrderStatus.Paid))
                     {
                         <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-hairline">Edit</a>

@@ -5,9 +5,15 @@
     // [English, Khmer (km), Chinese (zh), French (fr)]
     const entries = [
         // Page Titles & Navigation
+        ["Sales & POS", "ការលក់ និង POS", "销售与收银", "Ventes & POS"],
+        ["Kitchen & Floor", "ផ្ទះបាយ និងតុអាហារ", "厨房与楼面", "Cuisine & Salle"],
+        ["Menu & Inventory", "ម៉ឺនុយ និងស្តុក", "菜单与库存", "Menu & Stock"],
+        ["Analytics", "របាយការណ៍", "数据分析", "Analyses"],
+        ["Administration", "រដ្ឋបាល និងការកំណត់", "系统管理", "Administration"],
         ["Dashboard", "ផ្ទាំងគ្រប់គ្រង", "仪表板", "Tableau de bord"],
         ["POS / New Order", "POS / កម្មង់ថ្មី", "收银台 / 新订单", "POS / Commande"],
         ["Orders", "ការកម្មង់", "订单", "Commandes"],
+        ["Delete / Cancel Order", "លុប / បោះបង់ការកម្មង់", "删除 / 取消订单", "Supprimer / Annuler commande"],
         ["Kitchen Queue", "ជួរផ្ទះបាយ", "厨房队列", "File Cuisine"],
         ["Food Kitchen", "ផ្ទះបាយម្ហូប", "热食厨房", "Cuisine Plats"],
         ["Drink Prep", "រៀបចំភេសជ្ជៈ", "饮品备餐", "Prépa Boissons"],
@@ -54,6 +60,7 @@
         // Common Actions & Labels
         ["All", "ទាំងអស់", "全部", "Tout"],
         ["Search", "ស្វែងរក", "搜索", "Rechercher"],
+        ["Filter", "ត្រង", "筛选", "Filtrer"],
         ["Apply", "អនុវត្ត", "应用", "Appliquer"],
         ["Reset", "កំណត់ឡើងវិញ", "重置", "Réinitialiser"],
         ["Clear", "សម្អាត", "清除", "Effacer"],

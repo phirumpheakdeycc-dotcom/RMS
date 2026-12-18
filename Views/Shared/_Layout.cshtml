@@ -109,6 +109,10 @@
             </div>
 
             <nav class="sidebar-nav">
+                @if (HasPerm("Dashboard") || HasPerm("POS") || HasPerm("Orders"))
+                {
+                    <div class="sidebar-section-label">@T("Sales & POS", "ការលក់ និង POS", "销售与收银", "Ventes & POS")</div>
+                }
                 @if (HasPerm("Dashboard"))
                 {
                     <a asp-controller="Home" asp-action="Index"
@@ -137,9 +141,13 @@
                         }
                     </a>
                 }
+
+                @if (HasPerm("Kitchen") || HasPerm("Tables"))
+                {
+                    <div class="sidebar-section-label">@T("Kitchen & Floor", "ផ្ទះបាយ និងតុអាហារ", "厨房与楼面", "Cuisine & Salle")</div>
+                }
                 @if (HasPerm("Kitchen"))
                 {
-                    <div class="sidebar-section-label">@T("Kitchen Queue", "ជួរផ្ទះបាយ", "厨房队列", "File Cuisine")</div>
                     <a asp-controller="Orders" asp-action="Kitchen" asp-route-station="food"
                        class="sidebar-link @(currentController == "Orders" && currentAction == "Kitchen" && currentStation != "drink" ? "active" : "")">
                         <i class="bi bi-columns-gap"></i>
@@ -173,11 +181,10 @@
                     </a>
                 }
 
-                @if (HasPerm("Menu") || HasPerm("Inventory") || HasPerm("Reports"))
+                @if (HasPerm("Menu") || HasPerm("Inventory"))
                 {
-                    <div class="sidebar-section-label">@T("Catalog & Insights", "ម៉ឺនុយ និងរបាយការណ៍", "目录与分析", "Catalogue & Stats")</div>
+                    <div class="sidebar-section-label">@T("Menu & Inventory", "ម៉ឺនុយ និងស្តុក", "菜单与库存", "Menu & Stock")</div>
                 }
-
                 @if (HasPerm("Menu"))
                 {
                     <a asp-controller="MenuItems" asp-action="Index"
@@ -208,8 +215,10 @@
                         <span>@T("Stock History", "ប្រវត្តិស្តុក", "库存记录", "Historique Stock")</span>
                     </a>
                 }
+
                 @if (HasPerm("Reports"))
                 {
+                    <div class="sidebar-section-label">@T("Analytics", "របាយការណ៍", "数据分析", "Analyses")</div>
                     <a asp-controller="Reports" asp-action="Index"
                        class="sidebar-link @(currentController == "Reports" ? "active" : "")">
                         <i class="bi bi-bar-chart"></i>
@@ -219,7 +228,7 @@
 
                 @if (HasPerm("Settings") || HasPerm("Users") || HasPerm("Logs"))
                 {
-                    <div class="sidebar-section-label">@T("Settings", "ការកំណត់", "系统设置", "Paramètres")</div>
+                    <div class="sidebar-section-label">@T("Administration", "រដ្ឋបាល និងការកំណត់", "系统管理", "Administration")</div>
                 }
                 @if (HasPerm("Settings"))
                 {
@@ -282,7 +291,7 @@
                     @if (User.Identity?.IsAuthenticated == true)
                     {
                         <span class="small text-muted d-none d-sm-inline">@currentUserName (@currentRoleName)</span>
-                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0" data-confirm="Are you sure you want to log out?">
                             <button type="submit" class="btn btn-sm btn-outline-hairline">Logout</button>
                         </form>
                     }
@@ -311,6 +320,25 @@
             <main class="app-content">
                 @RenderBody()
             </main>
+        </div>
+    </div>
+
+    <!-- Global Confirmation Modal -->
+    <div class="modal fade" id="appConfirmModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-compact">
+            <div class="modal-content surface-card border">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold mb-0" id="appConfirmTitle">Confirm Action</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-0" id="appConfirmMessage">Are you sure?</p>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-mono" id="appConfirmOkBtn">Confirm</button>
+                </div>
+            </div>
         </div>
     </div>
 

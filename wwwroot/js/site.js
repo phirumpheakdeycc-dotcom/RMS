@@ -734,4 +734,38 @@
             });
         }
     }
+
+    // Global Confirmation Modal for form[data-confirm]
+    const confirmModalEl = document.getElementById("appConfirmModal");
+    const confirmMsgEl = document.getElementById("appConfirmMessage");
+    const confirmOkBtn = document.getElementById("appConfirmOkBtn");
+    let pendingConfirmForm = null;
+
+    if (confirmModalEl && confirmMsgEl && confirmOkBtn) {
+        const confirmModal = new bootstrap.Modal(confirmModalEl);
+        document.addEventListener("submit", function (e) {
+            const form = e.target;
+            if (!form || !form.matches || !form.matches("form[data-confirm]")) return;
+            if (form.dataset.confirmed === "true") {
+                form.dataset.confirmed = "";
+                return;
+            }
+            e.preventDefault();
+            pendingConfirmForm = form;
+            confirmMsgEl.textContent = form.getAttribute("data-confirm") || "Are you sure?";
+            const isDanger = form.getAttribute("data-confirm-danger") === "true";
+            confirmOkBtn.className = isDanger ? "btn btn-danger" : "btn btn-mono";
+            confirmModal.show();
+        });
+
+        confirmOkBtn.addEventListener("click", function () {
+            if (pendingConfirmForm) {
+                const targetForm = pendingConfirmForm;
+                pendingConfirmForm = null;
+                targetForm.dataset.confirmed = "true";
+                confirmModal.hide();
+                targetForm.submit();
+            }
+        });
+    }
 });
