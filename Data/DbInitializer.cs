@@ -9,6 +9,9 @@ public static class DbInitializer
     {
         await context.Database.MigrateAsync();
 
+        // Always ensure default Roles, Permissions & Users exist
+        await SeedUsersAndRolesAsync(context);
+
         // 1. Seed Categories (only if fast-food catalog hasn't been seeded yet)
         if (!await context.Categories.AnyAsync(c => c.Name == "Burgers"))
         {
@@ -407,5 +410,117 @@ public static class DbInitializer
         }
 
         await context.SaveChangesAsync();
+    }
+
+    private static async Task SeedUsersAndRolesAsync(ApplicationDbContext context)
+    {
+        if (!await context.AppRoles.AnyAsync())
+        {
+            var adminRole = new AppRole
+            {
+                Name = "Admin",
+                Description = "Full access to all system modules, settings, and users.",
+                IsSystem = true,
+                Permissions = PermissionCatalog.All
+                    .Select(p => new RolePermission { PermissionKey = p.Key })
+                    .ToList()
+            };
+
+            var managerRole = new AppRole
+            {
+                Name = "Manager",
+                Description = "Manage POS, orders, kitchen, tables, menu, inventory, and reports.",
+                IsSystem = false,
+                Permissions = new[] { "Dashboard", "POS", "Orders", "Kitchen", "Tables", "Menu", "Inventory", "Reports" }
+                    .Select(k => new RolePermission { PermissionKey = k })
+                    .ToList()
+            };
+
+            var cashierRole = new AppRole
+            {
+                Name = "Cashier",
+                Description = "Operate POS terminal, manage orders, and view table status.",
+                IsSystem = false,
+                Permissions = new[] { "Dashboard", "POS", "Orders", "Tables" }
+                    .Select(k => new RolePermission { PermissionKey = k })
+                    .ToList()
+            };
+
+            var kitchenRole = new AppRole
+            {
+                Name = "Kitchen",
+                Description = "Access Food Kitchen and Drink Prep queues.",
+                IsSystem = false,
+                Permissions = new[] { "Kitchen" }
+                    .Select(k => new RolePermission { PermissionKey = k })
+                    .ToList()
+            };
+
+            context.AppRoles.AddRange(adminRole, managerRole, cashierRole, kitchenRole);
+            await context.SaveChangesAsync();
+        }
+        else
+        {
+            var existingAdmin = await context.AppRoles
+                .Include(r => r.Permissions)
+                .FirstOrDefaultAsync(r => r.IsSystem || r.Name == "Admin");
+            if (existingAdmin != null)
+            {
+                var existingKeys = existingAdmin.Permissions
+                    .Select(p => p.PermissionKey)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var perm in PermissionCatalog.All)
+                {
+                    if (!existingKeys.Contains(perm.Key))
+                    {
+                        context.RolePermissions.Add(new RolePermission
+                        {
+                            RoleId = existingAdmin.Id,
+                            PermissionKey = perm.Key
+                        });
+                    }
+                }
+                await context.SaveChangesAsync();
+            }
+        }
+
+        if (!await context.AppUsers.AnyAsync())
+        {
+            var roles = await context.AppRoles.ToDictionaryAsync(r => r.Name, StringComparer.OrdinalIgnoreCase);
+            if (roles.TryGetValue("Admin", out var admin))
+            {
+                context.AppUsers.Add(new AppUser
+                {
+                    Username = "admin",
+                    FullName = "System Administrator",
+                    PasswordHash = RestaurantManagement.Services.PasswordHelper.HashPassword("admin123"),
+                    RoleId = admin.Id,
+                    IsActive = true
+                });
+            }
+            if (roles.TryGetValue("Cashier", out var cashier))
+            {
+                context.AppUsers.Add(new AppUser
+                {
+                    Username = "cashier",
+                    FullName = "POS Cashier",
+                    PasswordHash = RestaurantManagement.Services.PasswordHelper.HashPassword("cashier123"),
+                    RoleId = cashier.Id,
+                    IsActive = true
+                });
+            }
+            if (roles.TryGetValue("Kitchen", out var kitchen))
+            {
+                context.AppUsers.Add(new AppUser
+                {
+                    Username = "kitchen",
+                    FullName = "Kitchen Staff",
+                    PasswordHash = RestaurantManagement.Services.PasswordHelper.HashPassword("kitchen123"),
+                    RoleId = kitchen.Id,
+                    IsActive = true
+                });
+            }
+            await context.SaveChangesAsync();
+        }
     }
 }

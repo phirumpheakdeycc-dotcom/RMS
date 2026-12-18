@@ -4,6 +4,8 @@ public class DashboardViewModel
 {
     public string CurrencySymbol { get; set; } = "$";
     public decimal TotalRevenue { get; set; }
+    public int TodayOrdersCount { get; set; }
+    public decimal TodayRevenue { get; set; }
     public int ActiveOrdersCount { get; set; }
     public int TotalMenuItems { get; set; }
     public int TotalCategories { get; set; }

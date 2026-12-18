@@ -23,6 +23,10 @@ public class ApplicationDbContext : DbContext
     public DbSet<StockTransaction> StockTransactions => Set<StockTransaction>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<PromotionRule> PromotionRules => Set<PromotionRule>();
+    public DbSet<AppRole> AppRoles => Set<AppRole>();
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<AppUser> AppUsers => Set<AppUser>();
+    public DbSet<SystemLog> SystemLogs => Set<SystemLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +43,22 @@ public class ApplicationDbContext : DbContext
             .WithMany(o => o.OrderItems)
             .HasForeignKey(oi => oi.OrderId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<RolePermission>()
+            .HasOne(rp => rp.Role)
+            .WithMany(r => r.Permissions)
+            .HasForeignKey(rp => rp.RoleId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<AppUser>()
+            .HasOne(u => u.Role)
+            .WithMany(r => r.Users)
+            .HasForeignKey(u => u.RoleId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<AppUser>()
+            .HasIndex(u => u.Username)
+            .IsUnique();
 
         modelBuilder.Entity<OrderItem>()
             .HasOne(oi => oi.MenuItem)

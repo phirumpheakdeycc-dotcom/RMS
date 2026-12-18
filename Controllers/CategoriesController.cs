@@ -5,6 +5,7 @@ using RestaurantManagement.Models;
 
 namespace RestaurantManagement.Controllers;
 
+[RestaurantManagement.Services.PermissionAuthorize("Menu")]
 public class CategoriesController : Controller
 {
     private readonly ApplicationDbContext _context;

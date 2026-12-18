@@ -1,0 +1,299 @@
+@model IEnumerable<AppUser>
+@{
+    ViewData["Title"] = "Users & Roles";
+    var roles = ViewBag.Roles as List<AppRole> ?? new List<AppRole>();
+}
+
+<!-- Users Section -->
+<div class="surface-card overflow-hidden mb-4">
+    <div class="d-flex align-items-center justify-content-between px-4 py-3 border-bottom">
+        <div>
+            <h2 class="h6 fw-semibold mb-0">Staff Accounts</h2>
+            <div class="small text-muted">Manage user logins and assigned roles.</div>
+        </div>
+        <button type="button" class="btn btn-mono" data-bs-toggle="modal" data-bs-target="#createUserModal">
+            + Add User
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="clean-table">
+            <thead>
+                <tr>
+                    <th>Full Name</th>
+                    <th>Username</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in Model)
+                {
+                    <tr>
+                        <td class="fw-medium">@user.FullName</td>
+                        <td class="num text-muted">@user.Username</td>
+                        <td><span class="badge bg-light text-dark border">@(user.Role?.Name ?? "-")</span></td>
+                        <td>
+                            <span class="status-label">
+                                <span class="status-dot @(user.IsActive ? "dot-green" : "dot-gray")"></span>
+                                @(user.IsActive ? "Active" : "Disabled")
+                            </span>
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex align-items-center gap-1" id="userActions_@user.Id">
+                                <button type="button" class="btn btn-sm btn-outline-hairline"
+                                        onclick="openEditUserModal(@user.Id, '@user.Username', '@user.FullName.Replace("'", "\\'")', @user.RoleId)">
+                                    Edit
+                                </button>
+                                <form asp-action="ToggleUserActive" method="post" class="m-0">
+                                    <input type="hidden" name="id" value="@user.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-hairline">
+                                        @(user.IsActive ? "Disable" : "Enable")
+                                    </button>
+                                </form>
+                                <button type="button" class="btn btn-sm btn-outline-hairline text-danger"
+                                        onclick="showUserDel(@user.Id)">
+                                    Delete
+                                </button>
+                            </div>
+                            <div class="d-none d-inline-flex align-items-center gap-1" id="userConfirm_@user.Id">
+                                <span class="small text-danger me-1">Delete?</span>
+                                <button type="button" class="btn btn-sm btn-outline-hairline" onclick="hideUserDel(@user.Id)">No</button>
+                                <form asp-action="DeleteUser" method="post" class="m-0">
+                                    <input type="hidden" name="id" value="@user.Id" />
+                                    <button type="submit" class="btn btn-sm btn-danger">Yes</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Roles & Permissions Section -->
+<div class="d-flex align-items-center justify-content-between mb-3">
+    <div>
+        <h2 class="h6 fw-semibold mb-0">Roles &amp; Permissions</h2>
+        <div class="small text-muted">Configure which modules each role can access.</div>
+    </div>
+    <button type="button" class="btn btn-mono" data-bs-toggle="modal" data-bs-target="#createRoleModal">
+        + Add Role
+    </button>
+</div>
+
+<div class="row g-4">
+    @foreach (var role in roles)
+    {
+        var rolePerms = role.Permissions.Select(p => p.PermissionKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        <div class="col-md-6">
+            <div class="surface-card surface-pad h-100 d-flex flex-column justify-content-between">
+                <form asp-action="UpdateRolePermissions" method="post">
+                    <input type="hidden" name="roleId" value="@role.Id" />
+
+                    <div class="d-flex align-items-start justify-content-between pb-3 mb-3 border-bottom">
+                        <div>
+                            <div class="fw-semibold">@role.Name</div>
+                            <div class="small text-muted">@(role.Description ?? "Custom role") &middot; <span class="num">@role.Users.Count</span> user(s)</div>
+                        </div>
+                        @if (role.IsSystem)
+                        {
+                            <span class="badge bg-dark text-white">System</span>
+                        }
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        @foreach (var perm in PermissionCatalog.All)
+                        {
+                            var isChecked = rolePerms.Contains(perm.Key);
+                            var cbId = $"perm_{role.Id}_{perm.Key}";
+                            <div class="col-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="permissions" value="@perm.Key" id="@cbId" checked="@isChecked" />
+                                    <label class="form-check-label small" for="@cbId" title="@perm.Description">@perm.Label</label>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between pt-3 border-top">
+                        @if (!role.IsSystem)
+                        {
+                            <div id="roleDelBtn_@role.Id">
+                                <button type="button" class="btn btn-sm btn-outline-hairline text-danger" onclick="showRoleDel(@role.Id)">Delete Role</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <span></span>
+                        }
+                        <button type="submit" class="btn btn-sm btn-mono">Save Permissions</button>
+                    </div>
+                </form>
+
+                @if (!role.IsSystem)
+                {
+                    <div class="d-none pt-2 mt-2 border-top d-flex align-items-center justify-content-between" id="roleDelConfirm_@role.Id">
+                        <span class="small text-danger">Delete role <strong>@role.Name</strong>?</span>
+                        <div class="d-flex gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-hairline" onclick="hideRoleDel(@role.Id)">Cancel</button>
+                            <form asp-action="DeleteRole" method="post" class="m-0">
+                                <input type="hidden" name="id" value="@role.Id" />
+                                <button type="submit" class="btn btn-sm btn-danger">Confirm</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Create User Modal -->
+<div class="modal fade" id="createUserModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="CreateUser" method="post">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold">Add User</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Full Name</label>
+                        <input type="text" name="fullName" class="form-control" maxlength="100" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Username</label>
+                        <input type="text" name="username" class="form-control" maxlength="50" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Password</label>
+                        <input type="password" name="password" class="form-control" required />
+                    </div>
+                    <div>
+                        <label class="form-label">Role</label>
+                        <select name="roleId" class="form-select" required>
+                            @foreach (var r in roles)
+                            {
+                                <option value="@r.Id">@r.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-mono">Create User</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit User Modal -->
+<div class="modal fade" id="editUserModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="EditUser" method="post">
+                <input type="hidden" id="editUserId" name="id" />
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold">Edit User (<span id="editUserUsername"></span>)</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Full Name</label>
+                        <input type="text" id="editUserFullName" name="fullName" class="form-control" maxlength="100" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Role</label>
+                        <select id="editUserRoleId" name="roleId" class="form-select" required>
+                            @foreach (var r in roles)
+                            {
+                                <option value="@r.Id">@r.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">New Password <span class="text-muted small">(leave blank to keep current)</span></label>
+                        <input type="password" name="newPassword" class="form-control" />
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-mono">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Create Role Modal -->
+<div class="modal fade" id="createRoleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 480px;">
+        <div class="modal-content surface-card border">
+            <form asp-action="CreateRole" method="post">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold">Add Role</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Role Name</label>
+                        <input type="text" name="name" class="form-control" maxlength="50" required placeholder="e.g. Supervisor" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <input type="text" name="description" class="form-control" maxlength="200" />
+                    </div>
+                    <label class="form-label">Permissions</label>
+                    <div class="row g-2 border rounded-2 p-2">
+                        @foreach (var perm in PermissionCatalog.All)
+                        {
+                            <div class="col-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="permissions" value="@perm.Key" id="newRolePerm_@perm.Key" />
+                                    <label class="form-check-label small" for="newRolePerm_@perm.Key">@perm.Label</label>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-mono">Create Role</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function showUserDel(id) {
+            document.getElementById("userActions_" + id)?.classList.add("d-none");
+            document.getElementById("userConfirm_" + id)?.classList.remove("d-none");
+        }
+        function hideUserDel(id) {
+            document.getElementById("userConfirm_" + id)?.classList.add("d-none");
+            document.getElementById("userActions_" + id)?.classList.remove("d-none");
+        }
+        function showRoleDel(id) {
+            document.getElementById("roleDelBtn_" + id)?.classList.add("d-none");
+            document.getElementById("roleDelConfirm_" + id)?.classList.remove("d-none");
+        }
+        function hideRoleDel(id) {
+            document.getElementById("roleDelConfirm_" + id)?.classList.add("d-none");
+            document.getElementById("roleDelBtn_" + id)?.classList.remove("d-none");
+        }
+        function openEditUserModal(id, username, fullName, roleId) {
+            document.getElementById("editUserId").value = id;
+            document.getElementById("editUserUsername").textContent = username;
+            document.getElementById("editUserFullName").value = fullName;
+            document.getElementById("editUserRoleId").value = roleId;
+            new bootstrap.Modal(document.getElementById("editUserModal")).show();
+        }
+    </script>
+}

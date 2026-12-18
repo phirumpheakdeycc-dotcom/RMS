@@ -58,36 +58,36 @@
 
     <div class="d-flex justify-content-between small py-1">
         <span>Subtotal</span>
-        <span class="num">@Model.Subtotal.ToString("C2")</span>
+        <span class="num">@appSetting.FormatMoney(Model.Subtotal)</span>
     </div>
     @if (Model.DiscountAmount > 0)
     {
         <div class="d-flex justify-content-between small py-1">
             <span>Discount (@Model.DiscountPercent.ToString("0.##")%)</span>
-            <span class="num">-@Model.DiscountAmount.ToString("C2")</span>
+            <span class="num">-@appSetting.FormatMoney(Model.DiscountAmount)</span>
         </div>
     }
     <div class="d-flex justify-content-between small py-1">
         <span>@taxLabel</span>
-        <span class="num">@Model.TaxAmount.ToString("C2")</span>
+        <span class="num">@appSetting.FormatMoney(Model.TaxAmount)</span>
     </div>
 
     <div class="receipt-divider"></div>
 
     <div class="d-flex justify-content-between fw-bold fs-6">
         <span>TOTAL</span>
-        <span class="num">@Model.TotalAmount.ToString("C2")</span>
+        <span class="num">@appSetting.FormatMoney(Model.TotalAmount)</span>
     </div>
     @if (Model.PaymentMethod == "Cash")
     {
         var cashRec = Model.CashReceived > 0 ? Model.CashReceived : Model.TotalAmount;
         <div class="d-flex justify-content-between small py-1 mt-1">
             <span>Cash Received</span>
-            <span class="num">@cashRec.ToString("C2")</span>
+            <span class="num">@appSetting.FormatMoney(cashRec)</span>
         </div>
         <div class="d-flex justify-content-between small py-1">
             <span>Change</span>
-            <span class="fw-semibold num">@Model.ChangeAmount.ToString("C2")</span>
+            <span class="fw-semibold num">@appSetting.FormatMoney(Model.ChangeAmount)</span>
         </div>
     }
 

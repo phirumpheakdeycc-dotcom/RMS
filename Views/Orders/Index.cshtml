@@ -128,7 +128,7 @@ else
                                     @order.Status
                                 </span>
                             </td>
-                            <td class="text-end fw-semibold num">@order.TotalAmount.ToString("C2")</td>
+                            <td class="text-end fw-semibold num">@appSetting.FormatMoney(order.TotalAmount)</td>
                             <td class="text-end">
                                 <div class="d-inline-flex gap-1">
                                     <button type="button" class="btn btn-sm btn-outline-hairline" data-bs-toggle="modal" data-bs-target="#orderDetailModal" data-id="@order.Id">Detail</button>
@@ -372,6 +372,17 @@ else
 
 @section Scripts {
     <script>
+        const appCurrency = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(appSetting.CurrencySymbol));
+        const appRate = @appSetting.ExchangeRate.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        function fmtOrderMoney(usd) {
+            const val = (Number(usd) || 0) * (appRate || 1);
+            if (appCurrency === "៛") {
+                return Math.round(val).toLocaleString() + "៛";
+            }
+            return appCurrency + val.toFixed(2);
+        }
+
         async function fetchOrderData(id) {
             const resp = await fetch(`/Orders/OrderModalData/${id}`);
             if (!resp.ok) return null;
@@ -417,30 +428,30 @@ else
                 <tr>
                     <td class="fw-medium">${i.name}</td>
                     <td class="text-center num">${i.quantity}</td>
-                    <td class="text-end num">$${Number(i.unitPrice).toFixed(2)}</td>
-                    <td class="text-end fw-medium num">$${Number(i.lineTotal).toFixed(2)}</td>
+                    <td class="text-end num">${fmtOrderMoney(i.unitPrice)}</td>
+                    <td class="text-end fw-medium num">${fmtOrderMoney(i.lineTotal)}</td>
                 </tr>
             `).join("");
 
-            document.getElementById("detSubtotal").textContent = `$${Number(data.subtotal).toFixed(2)}`;
+            document.getElementById("detSubtotal").textContent = fmtOrderMoney(data.subtotal);
             const discRow = document.getElementById("detDiscountRow");
             if (data.discountAmount > 0) {
                 document.getElementById("detDiscountLabel").textContent = `Discount (${data.discountPercent}%)`;
-                document.getElementById("detDiscountAmt").textContent = `-$${Number(data.discountAmount).toFixed(2)}`;
+                document.getElementById("detDiscountAmt").textContent = `-${fmtOrderMoney(data.discountAmount)}`;
                 discRow.classList.remove("d-none");
             } else {
                 discRow.classList.add("d-none");
             }
-            document.getElementById("detTax").textContent = `$${Number(data.taxAmount).toFixed(2)}`;
-            document.getElementById("detTotal").textContent = `$${Number(data.totalAmount).toFixed(2)}`;
+            document.getElementById("detTax").textContent = fmtOrderMoney(data.taxAmount);
+            document.getElementById("detTotal").textContent = fmtOrderMoney(data.totalAmount);
             document.getElementById("detPaymentMethod").textContent = data.paymentMethod || "Cash";
 
             const detCashRow = document.getElementById("detCashRow");
             if ((data.paymentMethod || "Cash") === "Cash") {
                 const cashRec = Number(data.cashReceived) > 0 ? Number(data.cashReceived) : Number(data.totalAmount);
                 const cashChg = Number(data.changeAmount) || 0;
-                document.getElementById("detCashReceived").textContent = `$${cashRec.toFixed(2)}`;
-                document.getElementById("detCashChange").textContent = `$${cashChg.toFixed(2)}`;
+                document.getElementById("detCashReceived").textContent = fmtOrderMoney(cashRec);
+                document.getElementById("detCashChange").textContent = fmtOrderMoney(cashChg);
                 detCashRow.classList.remove("d-none");
             } else {
                 detCashRow.classList.add("d-none");
@@ -509,29 +520,29 @@ else
             document.getElementById("recItemsBody").innerHTML = data.items.map(i => `
                 <div class="d-flex justify-content-between small py-1">
                     <span>${i.quantity}x ${i.name}</span>
-                    <span class="num">$${Number(i.lineTotal).toFixed(2)}</span>
+                    <span class="num">${fmtOrderMoney(i.lineTotal)}</span>
                 </div>
             `).join("");
 
-            document.getElementById("recSubtotal").textContent = `$${Number(data.subtotal).toFixed(2)}`;
+            document.getElementById("recSubtotal").textContent = fmtOrderMoney(data.subtotal);
             const discRow = document.getElementById("recDiscountRow");
             if (data.discountAmount > 0) {
                 document.getElementById("recDiscountLabel").textContent = `Discount (${data.discountPercent}%)`;
-                document.getElementById("recDiscountAmt").textContent = `-$${Number(data.discountAmount).toFixed(2)}`;
+                document.getElementById("recDiscountAmt").textContent = `-${fmtOrderMoney(data.discountAmount)}`;
                 discRow.classList.remove("d-none");
             } else {
                 discRow.classList.add("d-none");
             }
-            document.getElementById("recTax").textContent = `$${Number(data.taxAmount).toFixed(2)}`;
-            document.getElementById("recTotal").textContent = `$${Number(data.totalAmount).toFixed(2)}`;
+            document.getElementById("recTax").textContent = fmtOrderMoney(data.taxAmount);
+            document.getElementById("recTotal").textContent = fmtOrderMoney(data.totalAmount);
             document.getElementById("recStatus").textContent = data.status;
 
             const recCashSection = document.getElementById("recCashSection");
             if ((data.paymentMethod || "Cash") === "Cash") {
                 const cashRec = Number(data.cashReceived) > 0 ? Number(data.cashReceived) : Number(data.totalAmount);
                 const cashChg = Number(data.changeAmount) || 0;
-                document.getElementById("recCashReceived").textContent = `$${cashRec.toFixed(2)}`;
-                document.getElementById("recCashChange").textContent = `$${cashChg.toFixed(2)}`;
+                document.getElementById("recCashReceived").textContent = fmtOrderMoney(cashRec);
+                document.getElementById("recCashChange").textContent = fmtOrderMoney(cashChg);
                 recCashSection.classList.remove("d-none");
             } else {
                 recCashSection.classList.add("d-none");

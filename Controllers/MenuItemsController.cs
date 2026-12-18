@@ -7,6 +7,7 @@ using RestaurantManagement.Models.ViewModels;
 
 namespace RestaurantManagement.Controllers;
 
+[RestaurantManagement.Services.PermissionAuthorize("Menu")]
 public class MenuItemsController : Controller
 {
     private readonly ApplicationDbContext _context;

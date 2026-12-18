@@ -6,6 +6,7 @@ using RestaurantManagement.Models.ViewModels;
 
 namespace RestaurantManagement.Controllers;
 
+[RestaurantManagement.Services.PermissionAuthorize("Reports")]
 public class ReportsController : Controller
 {
     private readonly ApplicationDbContext _context;

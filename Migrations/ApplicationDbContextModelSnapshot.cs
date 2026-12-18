@@ -22,6 +22,31 @@ namespace RestaurantManagement.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("RestaurantManagement.Models.AppRole", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AppRoles");
+                });
+
             modelBuilder.Entity("RestaurantManagement.Models.AppSetting", b =>
                 {
                     b.Property<int>("Id")
@@ -35,15 +60,35 @@ namespace RestaurantManagement.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("CallVoiceGender")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<string>("CallVoiceLanguage")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
                     b.Property<string>("CurrencySymbol")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
+                    b.Property<decimal>("ExchangeRate")
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<string>("Language")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("LogoUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime?>("OrderNumberResetAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("OrderNumberResetTime")
                         .IsRequired()
@@ -59,6 +104,11 @@ namespace RestaurantManagement.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("SeasonTheme")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<decimal>("ServiceChargePercent")
                         .HasColumnType("decimal(5,2)");
@@ -88,17 +138,63 @@ namespace RestaurantManagement.Migrations
                         {
                             Id = 1,
                             AccentColor = "#18181B",
+                            CallVoiceGender = "woman",
+                            CallVoiceLanguage = "en-US",
                             CurrencySymbol = "$",
+                            ExchangeRate = 1.0000m,
                             Language = "en",
                             OrderNumberResetTime = "00:00",
                             RestaurantName = "BistroPOS",
                             RoundingMode = "none",
+                            SeasonTheme = "none",
                             ServiceChargePercent = 0.00m,
                             ShowDishImages = true,
                             TaxRatePercent = 10.00m,
                             ThemeMode = "light",
                             UiDensity = "comfortable"
                         });
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Models.AppUser", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("RoleId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoleId");
+
+                    b.HasIndex("Username")
+                        .IsUnique();
+
+                    b.ToTable("AppUsers");
                 });
 
             modelBuilder.Entity("RestaurantManagement.Models.Category", b =>
@@ -992,8 +1088,16 @@ namespace RestaurantManagement.Migrations
                     b.Property<int?>("TargetCategoryId")
                         .HasColumnType("int");
 
+                    b.Property<string>("TargetCategoryIds")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<int?>("TargetMenuItemId")
                         .HasColumnType("int");
+
+                    b.Property<string>("TargetMenuItemIds")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<string>("TargetType")
                         .IsRequired()
@@ -1007,6 +1111,29 @@ namespace RestaurantManagement.Migrations
                     b.HasIndex("TargetMenuItemId");
 
                     b.ToTable("PromotionRules");
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Models.RolePermission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("PermissionKey")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("RoleId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoleId");
+
+                    b.ToTable("RolePermissions");
                 });
 
             modelBuilder.Entity("RestaurantManagement.Models.StockTransaction", b =>
@@ -1047,6 +1174,46 @@ namespace RestaurantManagement.Migrations
                     b.ToTable("StockTransactions");
                 });
 
+            modelBuilder.Entity("RestaurantManagement.Models.SystemLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("Timestamp")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SystemLogs");
+                });
+
             modelBuilder.Entity("RestaurantManagement.Models.TableZone", b =>
                 {
                     b.Property<int>("Id")
@@ -1063,6 +1230,17 @@ namespace RestaurantManagement.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("TableZones");
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Models.AppUser", b =>
+                {
+                    b.HasOne("RestaurantManagement.Models.AppRole", "Role")
+                        .WithMany("Users")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Role");
                 });
 
             modelBuilder.Entity("RestaurantManagement.Models.DiningTable", b =>
@@ -1151,6 +1329,17 @@ namespace RestaurantManagement.Migrations
                     b.Navigation("TargetMenuItem");
                 });
 
+            modelBuilder.Entity("RestaurantManagement.Models.RolePermission", b =>
+                {
+                    b.HasOne("RestaurantManagement.Models.AppRole", "Role")
+                        .WithMany("Permissions")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Role");
+                });
+
             modelBuilder.Entity("RestaurantManagement.Models.StockTransaction", b =>
                 {
                     b.HasOne("RestaurantManagement.Models.InventoryItem", "InventoryItem")
@@ -1167,6 +1356,13 @@ namespace RestaurantManagement.Migrations
                     b.Navigation("InventoryItem");
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Models.AppRole", b =>
+                {
+                    b.Navigation("Permissions");
+
+                    b.Navigation("Users");
                 });
 
             modelBuilder.Entity("RestaurantManagement.Models.Category", b =>

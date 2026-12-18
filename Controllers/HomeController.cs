@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Data;
 using RestaurantManagement.Models;
 using RestaurantManagement.Models.ViewModels;
+using RestaurantManagement.Services;
 
 namespace RestaurantManagement.Controllers;
 
@@ -16,6 +17,7 @@ public class HomeController : Controller
         _context = context;
     }
 
+    [PermissionAuthorize("Dashboard")]
     public async Task<IActionResult> Index()
     {
         var setting = await _context.AppSettings.AsNoTracking().FirstOrDefaultAsync() ?? new AppSetting();
@@ -42,11 +44,14 @@ public class HomeController : Controller
         }
 
         var nonCanceled = orders.Where(o => o.Status != OrderStatus.Canceled).ToList();
+        var todayNonCanceled = nonCanceled.Where(o => o.OrderDate.Date == today).ToList();
 
         var viewModel = new DashboardViewModel
         {
             CurrencySymbol = setting.CurrencySymbol,
             TotalRevenue = nonCanceled.Sum(o => o.TotalAmount),
+            TodayOrdersCount = todayNonCanceled.Count,
+            TodayRevenue = todayNonCanceled.Sum(o => o.TotalAmount),
             ActiveOrdersCount = orders.Count(o =>
                 o.Status == OrderStatus.Pending ||
                 o.Status == OrderStatus.Preparing ||

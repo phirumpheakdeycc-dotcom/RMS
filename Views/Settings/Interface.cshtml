@@ -1,64 +1,224 @@
 @model AppSetting
 @{
     ViewData["Title"] = "System Interface";
+    var presets = new[] { "#18181B", "#2563EB", "#059669", "#D97706", "#DC2626" };
+    var currentAccent = string.IsNullOrWhiteSpace(Model.AccentColor) ? "#18181B" : Model.AccentColor;
 }
 
-<div class="row justify-content-center">
-    <div class="col-lg-7">
-        <div class="surface-card surface-pad">
-            <h2 class="h6 fw-semibold pb-3 mb-4 border-bottom">Appearance, Theme &amp; Language</h2>
+<form asp-action="Interface" method="post" enctype="multipart/form-data">
+    <input type="hidden" asp-for="Id" />
 
-            <form asp-action="Interface" method="post">
-                <input type="hidden" asp-for="Id" />
-
-                <div class="row g-3 mb-3">
-                    <div class="col-sm-6">
-                        <label asp-for="Language" class="form-label">Interface Language</label>
-                        <select asp-for="Language" class="form-select">
-                            <option value="en">English (EN)</option>
-                            <option value="km">ខ្មែរ / Khmer (KM)</option>
-                            <option value="zh">中文 / Chinese (ZH)</option>
-                            <option value="fr">Français (FR)</option>
-                        </select>
+    <div class="row g-4">
+        <!-- Card 1: Brand Identity (Name & Logo) -->
+        <div class="col-md-6">
+            <div class="surface-card surface-pad h-100">
+                <h2 class="h6 fw-semibold pb-3 mb-3 border-bottom">Brand Identity</h2>
+                <div class="mb-3">
+                    <label asp-for="RestaurantName" class="form-label">Restaurant Name</label>
+                    <input asp-for="RestaurantName" class="form-control" maxlength="80" required />
+                </div>
+                <div>
+                    <label for="logoFile" class="form-label">Brand Logo</label>
+                    <div class="d-flex align-items-center gap-2">
+                        @if (!string.IsNullOrWhiteSpace(Model.LogoUrl))
+                        {
+                            <img src="@Model.LogoUrl" alt="@Model.RestaurantName" class="sidebar-brand-logo" />
+                        }
+                        else
+                        {
+                            <span class="sidebar-brand-logo-fallback"><i class="bi bi-shop"></i></span>
+                        }
+                        <input type="file" id="logoFile" name="logoFile" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.webp,.svg" />
                     </div>
-                    <div class="col-sm-6">
-                        <label asp-for="ThemeMode" class="form-label">Theme Mode</label>
-                        <select asp-for="ThemeMode" class="form-select">
-                            <option value="light">Light Mode</option>
-                            <option value="dark">Dark Mode</option>
-                        </select>
+                    @if (!string.IsNullOrWhiteSpace(Model.LogoUrl))
+                    {
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" id="removeLogo" name="removeLogo" value="true" />
+                            <label class="form-check-label small text-muted" for="removeLogo">Remove current logo</label>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 2: Language & Theme Mode -->
+        <div class="col-md-6">
+            <div class="surface-card surface-pad h-100">
+                <h2 class="h6 fw-semibold pb-3 mb-3 border-bottom">Language &amp; Theme Mode</h2>
+                <div class="mb-3">
+                    <label asp-for="Language" class="form-label">Interface Language</label>
+                    <select asp-for="Language" class="form-select">
+                        <option value="en">English (EN)</option>
+                        <option value="km">ខ្មែរ / Khmer (KM)</option>
+                        <option value="zh">中文 / Chinese (ZH)</option>
+                        <option value="fr">Français (FR)</option>
+                    </select>
+                </div>
+                <div>
+                    <label asp-for="ThemeMode" class="form-label">Theme Mode</label>
+                    <select asp-for="ThemeMode" class="form-select">
+                        <option value="light">Light Mode</option>
+                        <option value="dark">Dark Mode</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 3: Primary Accent & Color Picker -->
+        <div class="col-md-6">
+            <div class="surface-card surface-pad h-100">
+                <h2 class="h6 fw-semibold pb-3 mb-3 border-bottom">Primary Accent &amp; Color</h2>
+                <div class="mb-3">
+                    <label for="accentPresetSelect" class="form-label">Preset Swatch</label>
+                    <select id="accentPresetSelect" class="form-select">
+                        <option value="#18181B" selected="@(currentAccent.Equals("#18181B", StringComparison.OrdinalIgnoreCase))">Charcoal (#18181B)</option>
+                        <option value="#2563EB" selected="@(currentAccent.Equals("#2563EB", StringComparison.OrdinalIgnoreCase))">Ocean Blue (#2563EB)</option>
+                        <option value="#059669" selected="@(currentAccent.Equals("#059669", StringComparison.OrdinalIgnoreCase))">Emerald (#059669)</option>
+                        <option value="#D97706" selected="@(currentAccent.Equals("#D97706", StringComparison.OrdinalIgnoreCase))">Warm Amber (#D97706)</option>
+                        <option value="#DC2626" selected="@(currentAccent.Equals("#DC2626", StringComparison.OrdinalIgnoreCase))">Crimson (#DC2626)</option>
+                        <option value="custom" selected="@(!presets.Any(p => p.Equals(currentAccent, StringComparison.OrdinalIgnoreCase)))">Custom Color</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="accentColorPicker" class="form-label">Color Picker</label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="color" id="accentColorPicker" value="@currentAccent" class="form-control form-control-color" title="Pick accent color" />
+                        <input asp-for="AccentColor" id="accentColorText" class="form-control num" maxlength="20" placeholder="#18181B" />
                     </div>
                 </div>
+            </div>
+        </div>
 
-                <div class="row g-3 mb-3">
-                    <div class="col-sm-6">
-                        <label asp-for="AccentColor" class="form-label">Primary Accent Color</label>
-                        <select asp-for="AccentColor" class="form-select">
-                            <option value="#18181B">Charcoal (#18181B)</option>
-                            <option value="#2563EB">Ocean Blue (#2563EB)</option>
-                            <option value="#059669">Emerald (#059669)</option>
-                            <option value="#D97706">Warm Amber (#D97706)</option>
-                            <option value="#DC2626">Crimson (#DC2626)</option>
-                        </select>
-                    </div>
-                    <div class="col-sm-6">
-                        <label asp-for="UiDensity" class="form-label">UI Density</label>
-                        <select asp-for="UiDensity" class="form-select">
-                            <option value="comfortable">Comfortable (Default)</option>
-                            <option value="compact">Compact (High Density)</option>
-                        </select>
-                    </div>
+        <!-- Card 4: UI Density & Display -->
+        <div class="col-md-6">
+            <div class="surface-card surface-pad h-100">
+                <h2 class="h6 fw-semibold pb-3 mb-3 border-bottom">UI Density &amp; Display</h2>
+                <div class="mb-3">
+                    <label asp-for="UiDensity" class="form-label">UI Density</label>
+                    <select asp-for="UiDensity" class="form-select">
+                        <option value="comfortable">Comfortable (Default)</option>
+                        <option value="compact">Compact (High Density)</option>
+                    </select>
                 </div>
-
-                <div class="form-check form-switch mb-4 pt-2">
+                <div class="form-check form-switch pt-2">
                     <input asp-for="ShowDishImages" class="form-check-input" />
                     <label asp-for="ShowDishImages" class="form-check-label small">Show dish photos on POS menu grid</label>
                 </div>
+            </div>
+        </div>
 
-                <div class="d-flex justify-content-end pt-3 border-top">
-                    <button type="submit" class="btn btn-mono">Save Interface Settings</button>
+        <!-- Card 5: Season Design -->
+        <div class="col-md-6">
+            <div class="surface-card surface-pad h-100">
+                <h2 class="h6 fw-semibold pb-3 mb-3 border-bottom">Season Design</h2>
+                <div class="mb-2">
+                    <label asp-for="SeasonTheme" class="form-label">Active Seasonal Theme</label>
+                    <select asp-for="SeasonTheme" class="form-select">
+                        <option value="none">Default (No Season Effect)</option>
+                        <option value="christmas">Christmas (Snowfall &amp; Tree)</option>
+                        <option value="khmer_new_year">Khmer New Year (Golden Blossoms)</option>
+                        <option value="lunar_new_year">Lunar New Year (Lanterns &amp; Gold)</option>
+                        <option value="halloween">Halloween (Autumn Sparks &amp; Pumpkin)</option>
+                        <option value="valentine">Valentine's Day (Floating Hearts)</option>
+                    </select>
                 </div>
-            </form>
+                <div class="small text-muted">
+                    Adds subtle edge/corner seasonal decorations and a header badge without entering the workspace.
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 6: Call Voice -->
+        <div class="col-md-6">
+            <div class="surface-card surface-pad h-100">
+                <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
+                    <h2 class="h6 fw-semibold mb-0">Call Voice</h2>
+                    <button type="button" id="testCallVoiceBtn" class="btn btn-sm btn-outline-hairline">
+                        <i class="bi bi-volume-up me-1"></i> Test Voice
+                    </button>
+                </div>
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label asp-for="CallVoiceGender" class="form-label">Voice</label>
+                        <select asp-for="CallVoiceGender" id="callVoiceGenderSelect" class="form-select">
+                            <option value="woman">Woman</option>
+                            <option value="man">Man</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-6">
+                        <label asp-for="CallVoiceLanguage" class="form-label">Voice Language</label>
+                        <select asp-for="CallVoiceLanguage" id="callVoiceLangSelect" class="form-select">
+                            <option value="en-US">English (US)</option>
+                            <option value="km-KH">Khmer (km-KH)</option>
+                            <option value="zh-CN">Chinese (zh-CN)</option>
+                            <option value="fr-FR">French (fr-FR)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
-</div>
+
+    <div class="d-flex justify-content-end mt-4">
+        <button type="submit" class="btn btn-mono px-4">Save Interface Settings</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        (function () {
+            const preset = document.getElementById("accentPresetSelect");
+            const picker = document.getElementById("accentColorPicker");
+            const text = document.getElementById("accentColorText");
+            const presets = ["#18181B", "#2563EB", "#059669", "#D97706", "#DC2626"];
+
+            if (preset && picker && text) {
+                preset.addEventListener("change", function () {
+                    if (this.value !== "custom") {
+                        picker.value = this.value;
+                        text.value = this.value;
+                    }
+                });
+                picker.addEventListener("input", function () {
+                    text.value = this.value.toUpperCase();
+                    preset.value = presets.includes(text.value) ? text.value : "custom";
+                });
+                text.addEventListener("input", function () {
+                    if (/^#[0-9A-Fa-f]{6}$/.test(this.value)) {
+                        picker.value = this.value;
+                        preset.value = presets.includes(this.value.toUpperCase()) ? this.value.toUpperCase() : "custom";
+                    }
+                });
+            }
+
+            const testBtn = document.getElementById("testCallVoiceBtn");
+            if (testBtn && "speechSynthesis" in window) {
+                testBtn.addEventListener("click", function () {
+                    const gender = document.getElementById("callVoiceGenderSelect")?.value || "woman";
+                    const lang = document.getElementById("callVoiceLangSelect")?.value || "en-US";
+                    const phrases = {
+                        "km-KH": "លេខ 23",
+                        "zh-CN": "23 号",
+                        "fr-FR": "Numéro 23",
+                        "en-US": "Number 23"
+                    };
+                    window.speechSynthesis.cancel();
+                    const u = new SpeechSynthesisUtterance(phrases[lang] || "Number 23");
+                    u.lang = lang;
+                    u.rate = 0.95;
+                    u.pitch = gender === "man" ? 0.85 : 1.12;
+                    const voices = window.speechSynthesis.getVoices();
+                    const langPrefix = lang.split("-")[0].toLowerCase();
+                    const matching = voices.filter(v => v.lang.toLowerCase().startsWith(langPrefix));
+                    if (matching.length > 0) {
+                        const femaleHints = ["female", "woman", "zira", "samantha", "victoria", "karen", "xiaoxiao", "hortense", "hazel", "susan", "aria"];
+                        const maleHints = ["male", "man", "david", "mark", "alex", "daniel", "yunxi", "thomas", "george", "guy", "ryan"];
+                        const hints = gender === "man" ? maleHints : femaleHints;
+                        u.voice = matching.find(v => hints.some(h => v.name.toLowerCase().includes(h))) || matching[0];
+                    }
+                    window.speechSynthesis.speak(u);
+                });
+            }
+        })();
+    </script>
+}

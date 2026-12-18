@@ -25,6 +25,26 @@ public class PromotionRule
     public int? TargetMenuItemId { get; set; }
     public MenuItem? TargetMenuItem { get; set; }
 
+    [StringLength(500)]
+    public string? TargetCategoryIds { get; set; }
+
+    [StringLength(1000)]
+    public string? TargetMenuItemIds { get; set; }
+
+    [NotMapped]
+    public List<int> ParsedCategoryIds =>
+        !string.IsNullOrWhiteSpace(TargetCategoryIds)
+            ? TargetCategoryIds.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.TryParse(s, out var id) ? id : 0).Where(id => id > 0).ToList()
+            : (TargetCategoryId.HasValue ? new List<int> { TargetCategoryId.Value } : new List<int>());
+
+    [NotMapped]
+    public List<int> ParsedMenuItemIds =>
+        !string.IsNullOrWhiteSpace(TargetMenuItemIds)
+            ? TargetMenuItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.TryParse(s, out var id) ? id : 0).Where(id => id > 0).ToList()
+            : (TargetMenuItemId.HasValue ? new List<int> { TargetMenuItemId.Value } : new List<int>());
+
     [Column(TypeName = "decimal(10,2)")]
     [Range(0, 99999)]
     public decimal DiscountValue { get; set; }

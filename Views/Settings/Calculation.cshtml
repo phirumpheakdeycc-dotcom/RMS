@@ -4,77 +4,87 @@
     var promos = ViewBag.Promotions as List<PromotionRule> ?? new List<PromotionRule>();
     var categories = ViewBag.Categories as List<Category> ?? new List<Category>();
     var menuItems = ViewBag.MenuItems as List<MenuItem> ?? new List<MenuItem>();
+    var catMap = categories.ToDictionary(c => c.Id, c => c.Name);
+    var itemMap = menuItems.ToDictionary(m => m.Id, m => m.Name);
 }
 
-<!-- Tax, Service Charge & Order Number Reset -->
-<div class="surface-card surface-pad mb-4">
-    <h2 class="h6 fw-semibold pb-3 mb-4 border-bottom">Tax, Currency &amp; Order Number Reset</h2>
+<form asp-action="SaveCalculation" method="post">
+    <input type="hidden" asp-for="Id" />
 
-    <form asp-action="SaveCalculation" method="post">
-        <input type="hidden" asp-for="Id" />
-        <div class="row g-3 mb-4">
-            <div class="col-sm-6 col-md-4">
-                <label asp-for="RestaurantName" class="form-label">Restaurant Name</label>
-                <input asp-for="RestaurantName" class="form-control" maxlength="80" required />
-            </div>
-            <div class="col-sm-6 col-md-2">
-                <label asp-for="CurrencySymbol" class="form-label">Currency</label>
-                <select asp-for="CurrencySymbol" class="form-select">
-                    <option value="$">$ (USD)</option>
-                    <option value="€">€ (EUR)</option>
-                    <option value="£">£ (GBP)</option>
-                    <option value="៛">៛ (KHR)</option>
-                </select>
-            </div>
-            <div class="col-sm-6 col-md-2">
-                <label asp-for="TaxRatePercent" class="form-label">Tax (%)</label>
-                <input asp-for="TaxRatePercent" type="number" step="0.01" min="0" max="100" class="form-control num" required />
-            </div>
-            <div class="col-sm-6 col-md-2">
-                <label asp-for="ServiceChargePercent" class="form-label">Service (%)</label>
-                <input asp-for="ServiceChargePercent" type="number" step="0.01" min="0" max="100" class="form-control num" required />
-            </div>
-            <div class="col-sm-6 col-md-2">
-                <label asp-for="OrderNumberResetTime" class="form-label">Daily Reset Time</label>
-                <input asp-for="OrderNumberResetTime" type="time" class="form-control num" required />
+    <div class="row g-4 mb-4">
+        <!-- Card 1: Currency & Exchange Rate -->
+        <div class="col-md-4">
+            <div class="surface-card surface-pad h-100">
+                <h2 class="h6 fw-semibold pb-3 mb-3 border-bottom">Currency &amp; Rate</h2>
+                <div class="mb-3">
+                    <label asp-for="CurrencySymbol" class="form-label">Currency</label>
+                    <select asp-for="CurrencySymbol" id="calcCurrencySelect" class="form-select">
+                        <option value="$">$ (USD)</option>
+                        <option value="៛">៛ (KHR / Riel)</option>
+                        <option value="€">€ (EUR)</option>
+                        <option value="£">£ (GBP)</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label asp-for="ExchangeRate" class="form-label">Rate (per $1.00 USD)</label>
+                    <input asp-for="ExchangeRate" id="calcRateInput" type="number" step="0.0001" min="0.0001" class="form-control num" required />
+                </div>
+                <div class="small text-muted num" id="calcRatePreview">
+                    $1.00 = @Model.FormatMoney(1m)
+                </div>
             </div>
         </div>
 
-        <div class="row g-3 align-items-end">
-            <div class="col-sm-6 col-md-4">
-                <label asp-for="RoundingMode" class="form-label">Total Rounding</label>
-                <select asp-for="RoundingMode" class="form-select">
-                    <option value="none">No Rounding (Exact Cents)</option>
-                    <option value="nearest_005">Nearest 0.05</option>
-                    <option value="nearest_1">Nearest Whole Unit (1.00)</option>
-                </select>
-            </div>
-            <div class="col-md-8 d-flex justify-content-end">
-                <button type="submit" class="btn btn-mono">Save Calculation Settings</button>
+        <!-- Card 2: Tax & Service -->
+        <div class="col-md-4">
+            <div class="surface-card surface-pad h-100">
+                <h2 class="h6 fw-semibold pb-3 mb-3 border-bottom">Tax &amp; Service</h2>
+                <div class="mb-3">
+                    <label asp-for="TaxRatePercent" class="form-label">Tax (%)</label>
+                    <input asp-for="TaxRatePercent" type="number" step="0.01" min="0" max="100" class="form-control num" required />
+                </div>
+                <div>
+                    <label asp-for="ServiceChargePercent" class="form-label">Service Charge (%)</label>
+                    <input asp-for="ServiceChargePercent" type="number" step="0.01" min="0" max="100" class="form-control num" required />
+                </div>
             </div>
         </div>
-    </form>
-</div>
 
-<!-- Promotions & Combo / Buy-X-Get-Y Rules -->
+        <!-- Card 3: Order Number Reset -->
+        <div class="col-md-4">
+            <div class="surface-card surface-pad h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <h2 class="h6 fw-semibold pb-3 mb-3 border-bottom">Order Number Reset</h2>
+                    <div class="mb-3">
+                        <label asp-for="OrderNumberResetTime" class="form-label">Daily Reset Time</label>
+                        <input asp-for="OrderNumberResetTime" type="time" class="form-control num" required />
+                    </div>
+                </div>
+                <div class="pt-2 border-top d-flex align-items-center justify-content-between">
+                    <span class="small text-muted">Manual reset</span>
+                    <button type="button" class="btn btn-sm btn-outline-hairline text-danger" data-bs-toggle="modal" data-bs-target="#resetOrderNumModal">
+                        Reset Now (#01)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-end mb-4">
+        <button type="submit" class="btn btn-mono px-4">Save Calculation Settings</button>
+    </div>
+</form>
+
+<!-- Card 4: Promotions, Combo Discounts & Free Deals -->
 <div class="surface-card overflow-hidden">
     <div class="d-flex align-items-center justify-content-between px-4 py-3 border-bottom">
         <div>
             <h2 class="h6 fw-semibold mb-0">Promotions, Combo Discounts &amp; Free Deals</h2>
-            <div class="small text-muted">Automatically applied on POS tickets when matching items are ordered.</div>
+            <div class="small text-muted">Select one or multiple categories / menu items to apply deals automatically on POS.</div>
         </div>
         <button type="button" class="btn btn-mono" data-bs-toggle="modal" data-bs-target="#createPromoModal">
             + Add Deal
         </button>
-    </div>
-
-    <div id="promoDeleteConfirmBox" class="d-none mx-4 mt-3 p-2 rounded-2 d-flex align-items-center justify-content-between gap-2" style="background-color: #FEF2F2; border: 1px solid #FECACA;">
-        <span class="small text-danger">Delete promotion <strong id="promoDeleteName"></strong>?</span>
-        <form asp-action="DeletePromotion" method="post" class="d-flex gap-1 m-0">
-            <input type="hidden" id="promoDeleteId" name="id" />
-            <button type="button" class="btn btn-sm btn-outline-hairline" onclick="document.getElementById('promoDeleteConfirmBox').classList.add('d-none')">Cancel</button>
-            <button type="submit" class="btn btn-sm btn-mono">Confirm Delete</button>
-        </form>
     </div>
 
     <div class="table-responsive">
@@ -82,8 +92,9 @@
             <thead>
                 <tr>
                     <th>Deal Name</th>
-                    <th>Rule</th>
+                    <th>Type</th>
                     <th>Applies To</th>
+                    <th>Benefit</th>
                     <th>Status</th>
                     <th class="text-end">Actions</th>
                 </tr>
@@ -92,30 +103,55 @@
                 @if (!promos.Any())
                 {
                     <tr>
-                        <td colspan="5" class="text-center py-4 text-muted">No active promotions yet. Click <strong>+ Add Deal</strong> to create one.</td>
+                        <td colspan="6" class="text-center py-5 text-muted">
+                            No active promotions yet. Click <strong>+ Add Deal</strong> to create a combo discount or Buy-X-Get-Y-Free rule.
+                        </td>
                     </tr>
                 }
                 else
                 {
                     foreach (var p in promos)
                     {
-                        var ruleDesc = p.RuleType switch
+                        var typeLabel = p.RuleType switch
                         {
-                            "BuyXGetYFree" => $"Buy {p.BuyQuantity} Get {p.FreeQuantity} Free",
-                            "FixedDiscount" => $"{Model.CurrencySymbol}{p.DiscountValue:0.00} Off",
-                            _ => $"{p.DiscountValue:0.##}% Off"
-                        };
-                        var targetDesc = p.TargetType switch
-                        {
-                            "Category" => $"Category: {p.TargetCategory?.Name ?? "—"}",
-                            "MenuItem" => $"Item: {p.TargetMenuItem?.Name ?? "—"}",
-                            _ => "All Menu Items"
+                            "PercentDiscount" => "Percentage Off",
+                            "FixedDiscount" => "Fixed Amount Off",
+                            "BuyXGetYFree" => "Buy X Get Y Free",
+                            _ => p.RuleType
                         };
 
+                        string targetLabel;
+                        if (p.TargetType == "Category")
+                        {
+                            var names = p.ParsedCategoryIds
+                                .Select(id => catMap.TryGetValue(id, out var n) ? n : $"#{id}")
+                                .ToList();
+                            targetLabel = names.Any() ? $"Categories: {string.Join(", ", names)}" : "Categories";
+                        }
+                        else if (p.TargetType == "MenuItem")
+                        {
+                            var names = p.ParsedMenuItemIds
+                                .Select(id => itemMap.TryGetValue(id, out var n) ? n : $"#{id}")
+                                .ToList();
+                            targetLabel = names.Any() ? $"Items: {string.Join(", ", names)}" : "Menu Items";
+                        }
+                        else
+                        {
+                            targetLabel = "All Menu Items";
+                        }
+
+                        var benefitLabel = p.RuleType switch
+                        {
+                            "PercentDiscount" => $"{p.DiscountValue:0.##}% off",
+                            "FixedDiscount" => $"{Model.FormatMoney(p.DiscountValue)} off",
+                            "BuyXGetYFree" => $"Buy {p.BuyQuantity} Get {p.FreeQuantity} Free",
+                            _ => "-"
+                        };
                         <tr>
                             <td class="fw-medium">@p.Name</td>
-                            <td class="num">@ruleDesc</td>
-                            <td class="text-muted">@targetDesc</td>
+                            <td class="small text-muted">@typeLabel</td>
+                            <td class="small" style="max-width: 260px;">@targetLabel</td>
+                            <td class="fw-semibold num">@benefitLabel</td>
                             <td>
                                 <span class="status-label">
                                     <span class="status-dot @(p.IsActive ? "dot-green" : "dot-gray")"></span>
@@ -123,18 +159,25 @@
                                 </span>
                             </td>
                             <td class="text-end">
-                                <div class="d-inline-flex gap-1">
+                                <div class="d-inline-flex align-items-center gap-1" id="promoActions_@p.Id">
                                     <form asp-action="TogglePromotion" method="post" class="m-0">
                                         <input type="hidden" name="id" value="@p.Id" />
                                         <button type="submit" class="btn btn-sm btn-outline-hairline">
                                             @(p.IsActive ? "Pause" : "Enable")
                                         </button>
                                     </form>
-                                    <button type="button"
-                                            class="btn btn-sm btn-outline-hairline text-danger"
-                                            onclick="askDeletePromo(@p.Id, '@Html.Raw(p.Name.Replace("'", "\\'"))')">
+                                    <button type="button" class="btn btn-sm btn-outline-hairline text-danger"
+                                            onclick="showPromoDeleteConfirm(@p.Id)">
                                         Delete
                                     </button>
+                                </div>
+                                <div class="d-none d-inline-flex align-items-center gap-1" id="promoConfirm_@p.Id">
+                                    <span class="small text-danger me-1">Delete?</span>
+                                    <button type="button" class="btn btn-sm btn-outline-hairline" onclick="hidePromoDeleteConfirm(@p.Id)">No</button>
+                                    <form asp-action="DeletePromotion" method="post" class="m-0">
+                                        <input type="hidden" name="id" value="@p.Id" />
+                                        <button type="submit" class="btn btn-sm btn-danger">Yes</button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>
@@ -145,9 +188,32 @@
     </div>
 </div>
 
+<!-- Reset Order Number Confirm Modal -->
+<div class="modal fade" id="resetOrderNumModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-compact">
+        <div class="modal-content surface-card border">
+            <form asp-action="ResetOrderNumberNow" method="post">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-semibold mb-0">Reset Order Number?</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-0">
+                        Are you sure you want to reset the daily order counter now? The next order placed on POS will start at <strong>#01</strong>. Existing orders will not be deleted.
+                    </p>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-hairline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger">Confirm Reset</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Create Promotion Modal -->
 <div class="modal fade" id="createPromoModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-compact">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 520px;">
         <div class="modal-content surface-card border">
             <form asp-action="CreatePromotion" method="post">
                 <div class="modal-header border-bottom">
@@ -156,61 +222,72 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label for="promoName" class="form-label">Deal Name</label>
-                        <input type="text" id="promoName" name="Name" class="form-control" maxlength="120" placeholder="e.g., Buy 2 Get 1 Free Burger" required />
+                        <label class="form-label">Deal Name</label>
+                        <input type="text" name="Name" class="form-control" maxlength="120" required placeholder="e.g. Burger + Cola Combo 10% Off" />
                     </div>
                     <div class="row g-2 mb-3">
                         <div class="col-6">
-                            <label for="promoRuleType" class="form-label">Deal Type</label>
-                            <select id="promoRuleType" name="RuleType" class="form-select">
-                                <option value="PercentDiscount">% Discount</option>
-                                <option value="FixedDiscount">Fixed Amount Off</option>
+                            <label class="form-label">Deal Type</label>
+                            <select name="RuleType" id="promoRuleTypeSelect" class="form-select">
+                                <option value="PercentDiscount">Percentage Off (%)</option>
+                                <option value="FixedDiscount">Fixed Off ($ USD)</option>
                                 <option value="BuyXGetYFree">Buy X Get Y Free</option>
                             </select>
                         </div>
                         <div class="col-6">
-                            <label for="promoTargetType" class="form-label">Applies To</label>
-                            <select id="promoTargetType" name="TargetType" class="form-select">
-                                <option value="All">All Items</option>
-                                <option value="Category">Category</option>
-                                <option value="MenuItem">Menu Item</option>
+                            <label class="form-label">Applies To</label>
+                            <select name="TargetType" id="promoTargetTypeSelect" class="form-select">
+                                <option value="All">All Menu Items</option>
+                                <option value="Category">Selected Categories</option>
+                                <option value="MenuItem">Selected Menu Items</option>
                             </select>
                         </div>
                     </div>
 
-                    <div id="promoCatGroup" class="mb-3 d-none">
-                        <label for="promoCatId" class="form-label">Select Category</label>
-                        <select id="promoCatId" name="TargetCategoryId" class="form-select">
-                            @foreach (var c in categories)
+                    <!-- Multi-select Categories -->
+                    <div class="mb-3 d-none" id="promoCategoryWrap">
+                        <label class="form-label">Select Categories (Multi-select)</label>
+                        <div class="border rounded-2 p-2" style="max-height: 160px; overflow-y: auto;">
+                            @foreach (var cat in categories)
                             {
-                                <option value="@c.Id">@c.Name</option>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="selectedCategoryIds" value="@cat.Id" id="promoCat_@cat.Id" />
+                                    <label class="form-check-label small" for="promoCat_@cat.Id">@cat.Name</label>
+                                </div>
                             }
-                        </select>
+                        </div>
                     </div>
 
-                    <div id="promoItemGroup" class="mb-3 d-none">
-                        <label for="promoItemId" class="form-label">Select Menu Item</label>
-                        <select id="promoItemId" name="TargetMenuItemId" class="form-select">
-                            @foreach (var m in menuItems)
+                    <!-- Multi-select Menu Items -->
+                    <div class="mb-3 d-none" id="promoMenuItemWrap">
+                        <label class="form-label">Select Menu Items (Multi-select)</label>
+                        <input type="text" id="promoItemSearch" class="form-control form-control-sm mb-2" placeholder="Filter menu items..." />
+                        <div class="border rounded-2 p-2" id="promoItemList" style="max-height: 170px; overflow-y: auto;">
+                            @foreach (var item in menuItems)
                             {
-                                <option value="@m.Id">@m.Name (@Model.CurrencySymbol@m.Price.ToString("0.00"))</option>
+                                <div class="form-check promo-item-row" data-name="@item.Name.ToLowerInvariant()">
+                                    <input class="form-check-input" type="checkbox" name="selectedMenuItemIds" value="@item.Id" id="promoItem_@item.Id" />
+                                    <label class="form-check-label small" for="promoItem_@item.Id">
+                                        @item.Name <span class="text-muted num">(@Model.FormatMoney(item.Price))</span>
+                                    </label>
+                                </div>
                             }
-                        </select>
+                        </div>
                     </div>
 
-                    <div id="promoDiscValGroup" class="mb-2">
-                        <label for="promoDiscVal" class="form-label" id="promoDiscValLabel">Discount (%)</label>
-                        <input type="number" id="promoDiscVal" name="DiscountValue" class="form-control num" step="0.01" min="0" value="10" />
+                    <div class="mb-3" id="promoValueWrap">
+                        <label class="form-label" id="promoValueLabel">Discount Value (%)</label>
+                        <input type="number" name="DiscountValue" step="0.01" min="0" value="10" class="form-control num" />
                     </div>
 
-                    <div id="promoBogoGroup" class="row g-2 d-none">
+                    <div class="row g-2 d-none" id="promoBuyGetWrap">
                         <div class="col-6">
-                            <label for="promoBuyQty" class="form-label">Buy Quantity</label>
-                            <input type="number" id="promoBuyQty" name="BuyQuantity" class="form-control num" min="1" max="100" value="2" />
+                            <label class="form-label">Buy Quantity</label>
+                            <input type="number" name="BuyQuantity" min="1" max="100" value="2" class="form-control num" />
                         </div>
                         <div class="col-6">
-                            <label for="promoFreeQty" class="form-label">Get Free</label>
-                            <input type="number" id="promoFreeQty" name="FreeQuantity" class="form-control num" min="1" max="100" value="1" />
+                            <label class="form-label">Free Quantity</label>
+                            <input type="number" name="FreeQuantity" min="1" max="100" value="1" class="form-control num" />
                         </div>
                     </div>
                 </div>
@@ -225,22 +302,75 @@
 
 @section Scripts {
     <script>
-        function askDeletePromo(id, name) {
-            document.getElementById("promoDeleteId").value = id;
-            document.getElementById("promoDeleteName").textContent = name;
-            document.getElementById("promoDeleteConfirmBox").classList.remove("d-none");
+        function showPromoDeleteConfirm(id) {
+            document.getElementById("promoActions_" + id)?.classList.add("d-none");
+            document.getElementById("promoConfirm_" + id)?.classList.remove("d-none");
+        }
+        function hidePromoDeleteConfirm(id) {
+            document.getElementById("promoConfirm_" + id)?.classList.add("d-none");
+            document.getElementById("promoActions_" + id)?.classList.remove("d-none");
         }
 
-        document.getElementById("promoRuleType")?.addEventListener("change", function () {
-            const isBogo = this.value === "BuyXGetYFree";
-            document.getElementById("promoDiscValGroup").classList.toggle("d-none", isBogo);
-            document.getElementById("promoBogoGroup").classList.toggle("d-none", !isBogo);
-            document.getElementById("promoDiscValLabel").textContent = this.value === "FixedDiscount" ? "Amount Off" : "Discount (%)";
-        });
+        (function () {
+            const curSelect = document.getElementById("calcCurrencySelect");
+            const rateInput = document.getElementById("calcRateInput");
+            const previewEl = document.getElementById("calcRatePreview");
 
-        document.getElementById("promoTargetType")?.addEventListener("change", function () {
-            document.getElementById("promoCatGroup").classList.toggle("d-none", this.value !== "Category");
-            document.getElementById("promoItemGroup").classList.toggle("d-none", this.value !== "MenuItem");
-        });
+            function updateRatePreview() {
+                if (!curSelect || !rateInput || !previewEl) return;
+                const sym = curSelect.value || "$";
+                const rate = parseFloat(rateInput.value || "1") || 1;
+                if (sym === "៛") {
+                    previewEl.textContent = "$1.00 = " + Math.round(rate).toLocaleString() + "៛";
+                } else {
+                    previewEl.textContent = "$1.00 = " + sym + rate.toFixed(2);
+                }
+            }
+
+            if (curSelect && rateInput) {
+                curSelect.addEventListener("change", () => {
+                    if (curSelect.value === "៛" && (parseFloat(rateInput.value) || 1) === 1) {
+                        rateInput.value = "4100";
+                    } else if (curSelect.value === "$") {
+                        rateInput.value = "1.0000";
+                    }
+                    updateRatePreview();
+                });
+                rateInput.addEventListener("input", updateRatePreview);
+            }
+
+            const ruleSel = document.getElementById("promoRuleTypeSelect");
+            const targetSel = document.getElementById("promoTargetTypeSelect");
+            const catWrap = document.getElementById("promoCategoryWrap");
+            const itemWrap = document.getElementById("promoMenuItemWrap");
+            const valWrap = document.getElementById("promoValueWrap");
+            const valLabel = document.getElementById("promoValueLabel");
+            const buyGetWrap = document.getElementById("promoBuyGetWrap");
+            const itemSearch = document.getElementById("promoItemSearch");
+
+            function syncPromoFields() {
+                const rule = ruleSel ? ruleSel.value : "PercentDiscount";
+                const target = targetSel ? targetSel.value : "All";
+                if (catWrap) catWrap.classList.toggle("d-none", target !== "Category");
+                if (itemWrap) itemWrap.classList.toggle("d-none", target !== "MenuItem");
+                if (buyGetWrap) buyGetWrap.classList.toggle("d-none", rule !== "BuyXGetYFree");
+                if (valWrap) valWrap.classList.toggle("d-none", rule === "BuyXGetYFree");
+                if (valLabel) valLabel.textContent = rule === "FixedDiscount" ? "Discount Amount ($ USD)" : "Discount Value (%)";
+            }
+
+            if (ruleSel) ruleSel.addEventListener("change", syncPromoFields);
+            if (targetSel) targetSel.addEventListener("change", syncPromoFields);
+            syncPromoFields();
+
+            if (itemSearch) {
+                itemSearch.addEventListener("input", function () {
+                    const q = this.value.trim().toLowerCase();
+                    document.querySelectorAll(".promo-item-row").forEach(row => {
+                        const name = row.getAttribute("data-name") || "";
+                        row.classList.toggle("d-none", q !== "" && !name.includes(q));
+                    });
+                });
+            }
+        })();
     </script>
 }

@@ -30,7 +30,8 @@
     // =========================================================================
     const posTerminal = document.getElementById("posTerminal");
     if (posTerminal) {
-        const dishTiles = document.querySelectorAll(".pos-dish-tile");
+        const dishTiles = Array.from(document.querySelectorAll(".pos-dish-tile:not(.pos-combo-tile)"));
+        const comboTiles = Array.from(document.querySelectorAll(".pos-combo-tile"));
         const catTabs = document.querySelectorAll(".pos-cat-tab");
         const menuSearch = document.getElementById("posMenuSearch");
         const ticketList = document.getElementById("posTicketItems");
@@ -111,7 +112,16 @@
         const taxRatePct = parseFloat(posTerminal.getAttribute("data-tax-rate") || "10") || 0;
         const serviceRatePct = parseFloat(posTerminal.getAttribute("data-service-rate") || "0") || 0;
         const currencySymbol = posTerminal.getAttribute("data-currency") || "$";
+        const exchangeRate = parseFloat(posTerminal.getAttribute("data-exchange-rate") || "1") || 1;
         const roundingMode = posTerminal.getAttribute("data-rounding") || "none";
+
+        function formatMoney(usdAmount) {
+            const converted = usdAmount * exchangeRate;
+            if (currencySymbol === "៛") {
+                return Math.round(converted).toLocaleString() + "៛";
+            }
+            return currencySymbol + converted.toFixed(2);
+        }
         let activePromos = [];
         try {
             const rawPromos = posTerminal.getAttribute("data-promotions");
@@ -163,12 +173,42 @@
             const term = (menuSearch ? menuSearch.value : "").trim().toLowerCase();
             dishTiles.forEach(tile => {
                 const cat = tile.getAttribute("data-category");
+                const hasDisc = tile.getAttribute("data-has-discount") === "true";
                 const name = (tile.getAttribute("data-name") || "").toLowerCase();
-                const matchesCat = activeCategory === "all" || cat === activeCategory;
+                const matchesCat = activeCategory === "all" ||
+                    (activeCategory === "discount" ? hasDisc : cat === activeCategory);
                 const matchesTerm = !term || name.includes(term);
                 tile.classList.toggle("d-none", !(matchesCat && matchesTerm));
             });
+            comboTiles.forEach(tile => {
+                const name = (tile.getAttribute("data-name") || "").toLowerCase();
+                const matchesTerm = !term || name.includes(term);
+                tile.classList.toggle("d-none", !(activeCategory === "discount" && matchesTerm));
+            });
         }
+
+        comboTiles.forEach(btn => {
+            btn.addEventListener("click", function () {
+                const ids = (this.getAttribute("data-item-ids") || "")
+                    .split(",")
+                    .map(s => parseInt(s.trim(), 10))
+                    .filter(n => n > 0);
+                ids.forEach(id => {
+                    const tile = document.querySelector(`.pos-dish-tile:not(.pos-combo-tile)[data-id="${id}"]`);
+                    if (!tile) return;
+                    const categoryId = parseInt(tile.getAttribute("data-category") || "0", 10);
+                    const name = tile.getAttribute("data-name");
+                    const price = parseFloat(tile.getAttribute("data-price") || "0");
+                    const existing = cart.find(c => c.id === id);
+                    if (existing) {
+                        if (existing.qty < 100) existing.qty++;
+                    } else {
+                        cart.push({ id, categoryId, name, price, qty: 1 });
+                    }
+                });
+                renderCart();
+            });
+        });
 
         catTabs.forEach(tab => {
             tab.addEventListener("click", function (e) {
@@ -190,9 +230,39 @@
 
             let promoDiscount = 0;
             activePromos.forEach(p => {
+                const catIds = Array.isArray(p.targetCategoryIds) ? p.targetCategoryIds.map(Number) : [];
+                const itemIds = Array.isArray(p.targetMenuItemIds) ? p.targetMenuItemIds.map(Number) : [];
+
+                // Multi-item MenuItem promotion = Combo: requires all items in the combo
+                if (p.targetType === "MenuItem" && itemIds.length > 1) {
+                    const qtyByItem = {};
+                    const priceByItem = {};
+                    allItems.forEach(item => {
+                        qtyByItem[item.id] = (qtyByItem[item.id] || 0) + item.qty;
+                        priceByItem[item.id] = item.price;
+                    });
+                    const comboCount = Math.min(...itemIds.map(id => qtyByItem[id] || 0));
+                    if (comboCount <= 0) return;
+
+                    const singleComboPrice = itemIds.reduce((s, id) => s + (priceByItem[id] || 0), 0);
+                    const comboSub = comboCount * singleComboPrice;
+
+                    if (p.ruleType === "PercentDiscount") {
+                        promoDiscount += comboSub * (Math.min(100, Math.max(0, Number(p.discountValue || 0))) / 100);
+                    } else if (p.ruleType === "FixedDiscount") {
+                        promoDiscount += Math.min(comboSub, comboCount * Math.max(0, Number(p.discountValue || 0)));
+                    } else if (p.ruleType === "BuyXGetYFree") {
+                        const buyQ = Math.max(1, Number(p.buyQuantity || 1));
+                        const freeQ = Math.max(1, Number(p.freeQuantity || 1));
+                        const freeSets = Math.floor(comboCount / (buyQ + freeQ)) * freeQ;
+                        promoDiscount += freeSets * singleComboPrice;
+                    }
+                    return;
+                }
+
                 const matching = allItems.filter(item => {
-                    if (p.targetType === "Category") return item.categoryId === Number(p.targetCategoryId || 0);
-                    if (p.targetType === "MenuItem") return item.id === Number(p.targetMenuItemId || 0);
+                    if (p.targetType === "Category") return catIds.includes(item.categoryId);
+                    if (p.targetType === "MenuItem") return itemIds.includes(item.id);
                     return true;
                 });
                 if (!matching.length) return;
@@ -206,9 +276,14 @@
                     const buyQ = Math.max(1, Number(p.buyQuantity || 1));
                     const freeQ = Math.max(1, Number(p.freeQuantity || 1));
                     const bundle = buyQ + freeQ;
-                    matching.forEach(item => {
-                        const freeUnits = Math.floor(item.qty / bundle) * freeQ;
-                        promoDiscount += freeUnits * item.price;
+                    const totalQty = matching.reduce((s, item) => s + item.qty, 0);
+                    let freeUnits = Math.floor(totalQty / bundle) * freeQ;
+                    const sorted = [...matching].sort((a, b) => a.price - b.price);
+                    sorted.forEach(item => {
+                        if (freeUnits <= 0) return;
+                        const take = Math.min(item.qty, freeUnits);
+                        promoDiscount += take * item.price;
+                        freeUnits -= take;
                     });
                 }
             });
@@ -231,15 +306,16 @@
 
             const promoAmtEl = document.getElementById("posPromoAmount");
             if (promoAmtEl) {
-                promoAmtEl.textContent = "-" + currencySymbol + totalDisc.toFixed(2);
+                promoAmtEl.textContent = "-" + formatMoney(totalDisc);
                 promoAmtEl.classList.toggle("text-success", totalDisc > 0.001);
                 promoAmtEl.classList.toggle("text-muted", totalDisc <= 0.001);
             }
 
-            if (subtotalEl) subtotalEl.textContent = currencySymbol + subtotal.toFixed(2);
-            if (discountAmtEl) discountAmtEl.textContent = "-" + currencySymbol + manualDiscAmt.toFixed(2);
-            if (taxEl) taxEl.textContent = currencySymbol + taxAndSvc.toFixed(2);
-            if (grandTotalEl) grandTotalEl.textContent = currencySymbol + grand.toFixed(2);
+            if (subtotalEl) subtotalEl.textContent = formatMoney(subtotal);
+            if (discountAmtEl) discountAmtEl.textContent = "-" + formatMoney(manualDiscAmt);
+            if (taxEl) taxEl.textContent = formatMoney(taxAndSvc);
+            if (grandTotalEl) grandTotalEl.textContent = formatMoney(grand);
+            if (grandTotalEl) grandTotalEl.setAttribute("data-usd-total", grand.toFixed(2));
         }
 
         function renderCart() {
@@ -262,7 +338,7 @@
                         <input type="hidden" name="Items[${formIndex}].MenuItemId" value="${item.id}" />
                         <input type="hidden" name="Items[${formIndex}].Quantity" value="${item.qty}" />
                     </div>
-                    <div class="fw-semibold num text-end text-muted" style="width: 64px;">$${(item.price * item.qty).toFixed(2)}</div>
+                    <div class="fw-semibold num text-end text-muted" style="width: 72px;">${formatMoney(item.price * item.qty)}</div>
                 `;
                 formIndex++;
                 ticketList.appendChild(row);
@@ -275,7 +351,7 @@
                 row.innerHTML = `
                     <div class="pe-2" style="min-width: 0; flex: 1;">
                         <div class="fw-medium text-truncate">${item.name}</div>
-                        <div class="small text-muted num">$${item.price.toFixed(2)} each</div>
+                        <div class="small text-muted num">${formatMoney(item.price)} each</div>
                         <input type="hidden" name="Items[${formIndex}].MenuItemId" value="${item.id}" />
                         <input type="hidden" name="Items[${formIndex}].Quantity" value="${item.qty}" />
                     </div>
@@ -285,7 +361,7 @@
                             <span class="btn btn-outline-hairline px-2 num disabled" style="opacity:1;">${item.qty}</span>
                             <button type="button" class="btn btn-outline-hairline px-2 pos-qty-inc">+</button>
                         </div>
-                        <div class="fw-semibold num text-end" style="width: 64px;">$${(item.price * item.qty).toFixed(2)}</div>
+                        <div class="fw-semibold num text-end" style="width: 72px;">${formatMoney(item.price * item.qty)}</div>
                         <button type="button" class="btn btn-sm btn-link text-muted p-0 ms-1 pos-qty-rem" title="Remove">&times;</button>
                     </div>
                 `;
@@ -371,17 +447,22 @@
             const payCashChange = document.getElementById("payCashChange");
             const payConfirmBtn = document.getElementById("payConfirmSubmitBtn");
 
-            function getGrandTotalValue() {
-                const raw = grandTotalEl ? grandTotalEl.textContent.replace(/[^0-9.]/g, "") : "0";
-                return parseFloat(raw) || 0;
+            function getGrandTotalUsd() {
+                return parseFloat(grandTotalEl ? (grandTotalEl.getAttribute("data-usd-total") || "0") : "0") || 0;
+            }
+
+            function getGrandTotalDisplayValue() {
+                return getGrandTotalUsd() * exchangeRate;
             }
 
             function updateCashChange() {
-                const due = getGrandTotalValue();
+                const dueDisp = getGrandTotalDisplayValue();
                 const rec = parseFloat(payCashReceived ? payCashReceived.value : "0") || 0;
-                const change = Math.max(0, rec - due);
+                const changeDisp = Math.max(0, rec - dueDisp);
                 if (payCashChange) {
-                    payCashChange.textContent = "$" + change.toFixed(2);
+                    payCashChange.textContent = currencySymbol === "៛"
+                        ? Math.round(changeDisp).toLocaleString() + "៛"
+                        : currencySymbol + changeDisp.toFixed(2);
                 }
             }
 
@@ -390,9 +471,14 @@
                     alert("Please add at least one dish to the order.");
                     return;
                 }
-                const due = getGrandTotalValue();
-                if (payModalTotal) payModalTotal.textContent = "$" + due.toFixed(2);
-                if (payCashReceived) payCashReceived.value = due.toFixed(2);
+                const dueUsd = getGrandTotalUsd();
+                const dueDisp = getGrandTotalDisplayValue();
+                if (payModalTotal) payModalTotal.textContent = formatMoney(dueUsd);
+                if (payCashReceived) {
+                    payCashReceived.value = currencySymbol === "៛"
+                        ? Math.round(dueDisp).toString()
+                        : dueDisp.toFixed(2);
+                }
                 updateCashChange();
                 payModal.show();
             });
@@ -428,8 +514,10 @@
             payModalEl.querySelectorAll(".pay-quick-cash").forEach(btn => {
                 btn.addEventListener("click", function () {
                     const isExact = this.getAttribute("data-exact") === "true";
-                    const val = isExact ? getGrandTotalValue() : parseFloat(this.getAttribute("data-amt") || "0");
-                    if (payCashReceived) payCashReceived.value = val.toFixed(2);
+                    const val = isExact ? getGrandTotalDisplayValue() : parseFloat(this.getAttribute("data-amt") || "0");
+                    if (payCashReceived) {
+                        payCashReceived.value = currencySymbol === "៛" ? Math.round(val).toString() : val.toFixed(2);
+                    }
                     updateCashChange();
                 });
             });
@@ -439,8 +527,9 @@
                     const cashInputHidden = document.getElementById("posCashReceivedInput");
                     if (cashInputHidden) {
                         if (payMethodInput && payMethodInput.value === "Cash" && payCashReceived) {
-                            const rec = parseFloat(payCashReceived.value || "0") || 0;
-                            cashInputHidden.value = rec.toFixed(2);
+                            const recDisp = parseFloat(payCashReceived.value || "0") || 0;
+                            const recUsd = exchangeRate > 0 ? (recDisp / exchangeRate) : recDisp;
+                            cashInputHidden.value = recUsd.toFixed(2);
                         } else {
                             cashInputHidden.value = "0";
                         }
@@ -611,4 +700,38 @@
             setTimeout(() => toast.remove(), 260);
         }, 2500);
     });
+
+    // Seasonal Theme Edge Decorations (stays on corners & top edge, never enters workspace)
+    const season = document.documentElement.getAttribute("data-season");
+    const fxLayer = document.getElementById("seasonFxLayer");
+    if (fxLayer && season && season !== "none") {
+        const themes = {
+            christmas: { tr: "❄️", br: "🎄", bl: "🎁", top: ["❄️", "✨", "❄️", "✨"] },
+            khmer_new_year: { tr: "🪷", br: "🌼", bl: "✨", top: ["🌼", "✨", "🪷", "✨"] },
+            lunar_new_year: { tr: "🏮", br: "🧧", bl: "🏮", top: ["🏮", "✨", "🏮", "✨"] },
+            halloween: { tr: "🦇", br: "🎃", bl: "🍂", top: ["🦇", "✨", "🍂", "✨"] },
+            valentine: { tr: "💕", br: "💝", bl: "💖", top: ["💖", "✨", "💕", "✨"] }
+        };
+        const cfg = themes[season];
+        if (cfg) {
+            const addEdgeEl = (cls, text, extraStyle) => {
+                const el = document.createElement("span");
+                el.className = `season-edge-item ${cls}`;
+                el.textContent = text;
+                if (extraStyle) Object.assign(el.style, extraStyle);
+                fxLayer.appendChild(el);
+            };
+            addEdgeEl("season-corner-tr", cfg.tr);
+            addEdgeEl("season-corner-br", cfg.br);
+            addEdgeEl("season-edge-bl", cfg.bl);
+
+            const topPositions = ["28%", "45%", "62%", "78%"];
+            cfg.top.forEach((glyph, idx) => {
+                addEdgeEl("season-edge-top", glyph, {
+                    left: topPositions[idx],
+                    animationDelay: `${(-idx * 0.8).toFixed(1)}s`
+                });
+            });
+        }
+    }
 });

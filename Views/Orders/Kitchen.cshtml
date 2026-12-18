@@ -1,5 +1,8 @@
 @model IEnumerable<Order>
+@using Microsoft.EntityFrameworkCore
+@inject RestaurantManagement.Data.ApplicationDbContext DbContext
 @{
+    var appSetting = DbContext.AppSettings.AsNoTracking().FirstOrDefault() ?? new AppSetting();
     var station = (ViewBag.Station as string) ?? "food";
     var isDrink = station == "drink";
     ViewData["Title"] = isDrink ? "Drink Prep Queue" : "Food Kitchen Queue";
@@ -204,15 +207,38 @@
 @section Scripts {
     <script>
         function callOrderNumber(orderNum) {
+            const voiceGender = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(appSetting.CallVoiceGender));
+            const voiceLang = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(appSetting.CallVoiceLanguage));
+
+            const phrases = {
+                "km-KH": `លេខ ${orderNum}`,
+                "zh-CN": `${orderNum} 号`,
+                "fr-FR": `Numéro ${orderNum}`,
+                "en-US": `Number ${orderNum}`
+            };
+            const text = phrases[voiceLang] || `Number ${orderNum}`;
+
             if (!("speechSynthesis" in window)) {
-                alert("Number " + orderNum);
+                alert(text);
                 return;
             }
+
             window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(`Number ${orderNum}`);
-            utterance.lang = "en-US";
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = voiceLang || "en-US";
             utterance.rate = 0.95;
-            utterance.pitch = 1.0;
+            utterance.pitch = voiceGender === "man" ? 0.85 : 1.12;
+
+            const voices = window.speechSynthesis.getVoices();
+            const langPrefix = (voiceLang || "en-US").split("-")[0].toLowerCase();
+            const matching = voices.filter(v => v.lang.toLowerCase().startsWith(langPrefix));
+            if (matching.length > 0) {
+                const femaleHints = ["female", "woman", "zira", "samantha", "victoria", "karen", "xiaoxiao", "hortense", "hazel", "susan", "aria"];
+                const maleHints = ["male", "man", "david", "mark", "alex", "daniel", "yunxi", "thomas", "george", "guy", "ryan"];
+                const hints = voiceGender === "man" ? maleHints : femaleHints;
+                utterance.voice = matching.find(v => hints.some(h => v.name.toLowerCase().includes(h))) || matching[0];
+            }
+
             window.speechSynthesis.speak(utterance);
         }
     </script>

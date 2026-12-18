@@ -1,4 +1,5 @@
-﻿@using Microsoft.EntityFrameworkCore
+﻿@using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
 @inject RestaurantManagement.Data.ApplicationDbContext DbContext
 @{
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
@@ -28,6 +29,29 @@
     var lowStockCount = DbContext.InventoryItems.Count(i => i.CurrentStock <= i.ParLevel);
     var appSetting = DbContext.AppSettings.AsNoTracking().FirstOrDefault() ?? new AppSetting();
     var lang = appSetting.Language ?? "en";
+
+    var currentUserPerms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var currentUserName = User.FindFirstValue(ClaimTypes.GivenName) ?? User.Identity?.Name ?? "";
+    var currentRoleName = User.FindFirstValue(ClaimTypes.Role) ?? "";
+    if (User.Identity?.IsAuthenticated == true && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
+    {
+        var dbUser = DbContext.AppUsers
+            .AsNoTracking()
+            .Include(u => u.Role)
+            .ThenInclude(r => r!.Permissions)
+            .FirstOrDefault(u => u.Id == uid && u.IsActive);
+        if (dbUser?.Role != null)
+        {
+            currentUserName = dbUser.FullName;
+            currentRoleName = dbUser.Role.Name;
+            foreach (var p in dbUser.Role.Permissions)
+            {
+                currentUserPerms.Add(p.PermissionKey);
+            }
+        }
+    }
+    bool HasPerm(string key) => currentUserPerms.Contains(key);
+
     string T(string en, string km, string zh, string fr) => lang switch
     {
         "km" => km,
@@ -37,13 +61,17 @@
     };
 }
 <!DOCTYPE html>
-<html lang="@lang" data-theme="@appSetting.ThemeMode" data-density="@appSetting.UiDensity">
+<html lang="@lang" data-theme="@appSetting.ThemeMode" data-density="@appSetting.UiDensity" data-season="@appSetting.SeasonTheme">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - @appSetting.RestaurantName</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    @if (lang == "km")
+    {
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Siemreap&display=swap" />
+    }
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @if (!string.IsNullOrWhiteSpace(appSetting.AccentColor) && appSetting.AccentColor != "#18181B")
     {
@@ -64,9 +92,16 @@
         <!-- Slim 220px White Left Sidebar -->
         <aside class="app-sidebar" id="posSidebar">
             <div class="sidebar-brand d-flex align-items-center justify-content-between">
-                <div>
-                    <div class="sidebar-brand-name">@appSetting.RestaurantName</div>
-                    <div class="sidebar-brand-sub">Group 7 &bull; RMS</div>
+                <div class="d-flex align-items-center gap-2" style="min-width: 0;">
+                    @if (!string.IsNullOrWhiteSpace(appSetting.LogoUrl))
+                    {
+                        <img src="@appSetting.LogoUrl" alt="@appSetting.RestaurantName" class="sidebar-brand-logo" />
+                    }
+                    else
+                    {
+                        <span class="sidebar-brand-logo-fallback"><i class="bi bi-shop"></i></span>
+                    }
+                    <div class="sidebar-brand-name text-truncate">@appSetting.RestaurantName</div>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-hairline d-lg-none" id="sidebarCloseBtn" aria-label="Close menu">
                     &times;
@@ -74,115 +109,187 @@
             </div>
 
             <nav class="sidebar-nav">
-                <a asp-controller="Home" asp-action="Index"
-                   class="sidebar-link @(currentController == "Home" ? "active" : "")">
-                    <i class="bi bi-grid"></i>
-                    <span>@T("Dashboard", "ផ្ទាំងគ្រប់គ្រង", "仪表板", "Tableau de bord")</span>
-                </a>
-                <a asp-controller="Orders" asp-action="Create"
-                   class="sidebar-link @(currentController == "Orders" && currentAction == "Create" ? "active" : "")">
-                    <i class="bi bi-plus-square"></i>
-                    <span>@T("POS / New Order", "POS / កុម្ម៉ង់ថ្មី", "收银台 / 新订单", "POS / Commande")</span>
-                </a>
-                <a asp-controller="Orders" asp-action="Index"
-                   class="sidebar-link @(currentController == "Orders" && currentAction != "Create" && currentAction != "Kitchen" ? "active" : "")">
-                    <i class="bi bi-receipt"></i>
-                    <span>@T("Orders", "ការកុម្ម៉ង់", "订单", "Commandes")</span>
-                    @if (activeOrderCount > 0)
-                    {
-                        <span class="sidebar-count">@activeOrderCount</span>
-                    }
-                </a>
-                <div class="sidebar-section-label">@T("Kitchen Queue", "ជួរផ្ទះបាយ", "厨房队列", "File Cuisine")</div>
-                <a asp-controller="Orders" asp-action="Kitchen" asp-route-station="food"
-                   class="sidebar-link @(currentController == "Orders" && currentAction == "Kitchen" && currentStation != "drink" ? "active" : "")">
-                    <i class="bi bi-columns-gap"></i>
-                    <span>@T("Food Kitchen", "ផ្ទះបាយម្ហូប", "热食厨房", "Cuisine Plats")</span>
-                    @if (foodActiveCount > 0)
-                    {
-                        <span class="sidebar-count">@foodActiveCount</span>
-                    }
-                </a>
-                <a asp-controller="Orders" asp-action="Kitchen" asp-route-station="drink"
-                   class="sidebar-link @(currentController == "Orders" && currentAction == "Kitchen" && currentStation == "drink" ? "active" : "")">
-                    <i class="bi bi-cup-straw"></i>
-                    <span>@T("Drink Prep", "រៀបចំភេសជ្ជៈ", "饮品备餐", "Prépa Boissons")</span>
-                    @if (drinkActiveCount > 0)
-                    {
-                        <span class="sidebar-count">@drinkActiveCount</span>
-                    }
-                </a>
-                <a asp-controller="Tables" asp-action="Index"
-                   class="sidebar-link @(currentController == "Tables" && currentAction != "Manage" ? "active" : "")">
-                    <i class="bi bi-bounding-box"></i>
-                    <span>@T("Tables", "តុអាហារ", "餐桌", "Tables")</span>
-                </a>
-                <a asp-controller="Tables" asp-action="Manage"
-                   class="sidebar-link @(currentController == "Tables" && currentAction == "Manage" ? "active" : "")">
-                    <i class="bi bi-sliders"></i>
-                    <span>@T("Table Management", "គ្រប់គ្រងតុ", "餐桌管理", "Gestion Tables")</span>
-                </a>
+                @if (HasPerm("Dashboard"))
+                {
+                    <a asp-controller="Home" asp-action="Index"
+                       class="sidebar-link @(currentController == "Home" ? "active" : "")">
+                        <i class="bi bi-grid"></i>
+                        <span>@T("Dashboard", "ផ្ទាំងគ្រប់គ្រង", "仪表板", "Tableau de bord")</span>
+                    </a>
+                }
+                @if (HasPerm("POS"))
+                {
+                    <a asp-controller="Orders" asp-action="Create"
+                       class="sidebar-link @(currentController == "Orders" && currentAction == "Create" ? "active" : "")">
+                        <i class="bi bi-plus-square"></i>
+                        <span>@T("POS / New Order", "POS / កម្មង់ថ្មី", "收银台 / 新订单", "POS / Commande")</span>
+                    </a>
+                }
+                @if (HasPerm("Orders"))
+                {
+                    <a asp-controller="Orders" asp-action="Index"
+                       class="sidebar-link @(currentController == "Orders" && currentAction != "Create" && currentAction != "Kitchen" ? "active" : "")">
+                        <i class="bi bi-receipt"></i>
+                        <span>@T("Orders", "ការកម្មង់", "订单", "Commandes")</span>
+                        @if (activeOrderCount > 0)
+                        {
+                            <span class="sidebar-count">@activeOrderCount</span>
+                        }
+                    </a>
+                }
+                @if (HasPerm("Kitchen"))
+                {
+                    <div class="sidebar-section-label">@T("Kitchen Queue", "ជួរផ្ទះបាយ", "厨房队列", "File Cuisine")</div>
+                    <a asp-controller="Orders" asp-action="Kitchen" asp-route-station="food"
+                       class="sidebar-link @(currentController == "Orders" && currentAction == "Kitchen" && currentStation != "drink" ? "active" : "")">
+                        <i class="bi bi-columns-gap"></i>
+                        <span>@T("Food Kitchen", "ផ្ទះបាយម្ហូប", "热食厨房", "Cuisine Plats")</span>
+                        @if (foodActiveCount > 0)
+                        {
+                            <span class="sidebar-count">@foodActiveCount</span>
+                        }
+                    </a>
+                    <a asp-controller="Orders" asp-action="Kitchen" asp-route-station="drink"
+                       class="sidebar-link @(currentController == "Orders" && currentAction == "Kitchen" && currentStation == "drink" ? "active" : "")">
+                        <i class="bi bi-cup-straw"></i>
+                        <span>@T("Drink Prep", "រៀបចំភេសជ្ជៈ", "饮品备餐", "Prépa Boissons")</span>
+                        @if (drinkActiveCount > 0)
+                        {
+                            <span class="sidebar-count">@drinkActiveCount</span>
+                        }
+                    </a>
+                }
+                @if (HasPerm("Tables"))
+                {
+                    <a asp-controller="Tables" asp-action="Index"
+                       class="sidebar-link @(currentController == "Tables" && currentAction != "Manage" ? "active" : "")">
+                        <i class="bi bi-bounding-box"></i>
+                        <span>@T("Tables", "តុអាហារ", "餐桌", "Tables")</span>
+                    </a>
+                    <a asp-controller="Tables" asp-action="Manage"
+                       class="sidebar-link @(currentController == "Tables" && currentAction == "Manage" ? "active" : "")">
+                        <i class="bi bi-sliders"></i>
+                        <span>@T("Table Management", "គ្រប់គ្រងតុ", "餐桌管理", "Gestion Tables")</span>
+                    </a>
+                }
 
-                <div class="sidebar-section-label">@T("Catalog & Insights", "ម៉ឺនុយ និងរបាយការណ៍", "目录与分析", "Catalogue & Stats")</div>
+                @if (HasPerm("Menu") || HasPerm("Inventory") || HasPerm("Reports"))
+                {
+                    <div class="sidebar-section-label">@T("Catalog & Insights", "ម៉ឺនុយ និងរបាយការណ៍", "目录与分析", "Catalogue & Stats")</div>
+                }
 
-                <a asp-controller="MenuItems" asp-action="Index"
-                   class="sidebar-link @(currentController == "MenuItems" ? "active" : "")">
-                    <i class="bi bi-journal-text"></i>
-                    <span>@T("Menu", "ម៉ឺនុយ", "菜单", "Menu")</span>
-                </a>
-                <a asp-controller="Categories" asp-action="Index"
-                   class="sidebar-link @(currentController == "Categories" ? "active" : "")">
-                    <i class="bi bi-tag"></i>
-                    <span>@T("Categories", "ប្រភេទម្ហូប", "分类", "Catégories")</span>
-                </a>
-                <a asp-controller="Inventory" asp-action="Index"
-                   class="sidebar-link @(currentController == "Inventory" && currentAction != "Transactions" ? "active" : "")">
-                    <i class="bi bi-box-seam"></i>
-                    <span>@T("Inventory", "ស្តុកទំនិញ", "库存", "Inventaire")</span>
-                    @if (lowStockCount > 0)
-                    {
-                        <span class="sidebar-count">@lowStockCount</span>
-                    }
-                </a>
-                <a asp-controller="Inventory" asp-action="Transactions"
-                   class="sidebar-link @(currentController == "Inventory" && currentAction == "Transactions" ? "active" : "")">
-                    <i class="bi bi-clock-history"></i>
-                    <span>@T("Stock History", "ប្រវត្តិស្តុក", "库存记录", "Historique Stock")</span>
-                </a>
-                <a asp-controller="Reports" asp-action="Index"
-                   class="sidebar-link @(currentController == "Reports" ? "active" : "")">
-                    <i class="bi bi-bar-chart"></i>
-                    <span>@T("Reports", "របាយការណ៍", "报表", "Rapports")</span>
-                </a>
+                @if (HasPerm("Menu"))
+                {
+                    <a asp-controller="MenuItems" asp-action="Index"
+                       class="sidebar-link @(currentController == "MenuItems" ? "active" : "")">
+                        <i class="bi bi-journal-text"></i>
+                        <span>@T("Menu", "ម៉ឺនុយ", "菜单", "Menu")</span>
+                    </a>
+                    <a asp-controller="Categories" asp-action="Index"
+                       class="sidebar-link @(currentController == "Categories" ? "active" : "")">
+                        <i class="bi bi-tag"></i>
+                        <span>@T("Categories", "ប្រភេទម្ហូប", "分类", "Catégories")</span>
+                    </a>
+                }
+                @if (HasPerm("Inventory"))
+                {
+                    <a asp-controller="Inventory" asp-action="Index"
+                       class="sidebar-link @(currentController == "Inventory" && currentAction != "Transactions" ? "active" : "")">
+                        <i class="bi bi-box-seam"></i>
+                        <span>@T("Inventory", "ស្តុកទំនិញ", "库存", "Inventaire")</span>
+                        @if (lowStockCount > 0)
+                        {
+                            <span class="sidebar-count">@lowStockCount</span>
+                        }
+                    </a>
+                    <a asp-controller="Inventory" asp-action="Transactions"
+                       class="sidebar-link @(currentController == "Inventory" && currentAction == "Transactions" ? "active" : "")">
+                        <i class="bi bi-clock-history"></i>
+                        <span>@T("Stock History", "ប្រវត្តិស្តុក", "库存记录", "Historique Stock")</span>
+                    </a>
+                }
+                @if (HasPerm("Reports"))
+                {
+                    <a asp-controller="Reports" asp-action="Index"
+                       class="sidebar-link @(currentController == "Reports" ? "active" : "")">
+                        <i class="bi bi-bar-chart"></i>
+                        <span>@T("Reports", "របាយការណ៍", "报表", "Rapports")</span>
+                    </a>
+                }
 
-                <div class="sidebar-section-label">@T("Settings", "ការកំណត់", "系统设置", "Paramètres")</div>
-                <a asp-controller="Settings" asp-action="Interface"
-                   class="sidebar-link @(currentController == "Settings" && currentAction == "Interface" ? "active" : "")">
-                    <i class="bi bi-palette"></i>
-                    <span>@T("System Interface", "រូបរាងប្រព័ន្ធ", "界面设置", "Interface")</span>
-                </a>
-                <a asp-controller="Settings" asp-action="Calculation"
-                   class="sidebar-link @(currentController == "Settings" && currentAction == "Calculation" ? "active" : "")">
-                    <i class="bi bi-calculator"></i>
-                    <span>@T("System Calculation", "ការគណនា និងប្រូម៉ូសិន", "计算与促销", "Calculs & Promos")</span>
-                </a>
+                @if (HasPerm("Settings") || HasPerm("Users") || HasPerm("Logs"))
+                {
+                    <div class="sidebar-section-label">@T("Settings", "ការកំណត់", "系统设置", "Paramètres")</div>
+                }
+                @if (HasPerm("Settings"))
+                {
+                    <a asp-controller="Settings" asp-action="Interface"
+                       class="sidebar-link @(currentController == "Settings" && currentAction == "Interface" ? "active" : "")">
+                        <i class="bi bi-palette"></i>
+                        <span>@T("System Interface", "រូបរាងប្រព័ន្ធ", "界面设置", "Interface")</span>
+                    </a>
+                    <a asp-controller="Settings" asp-action="Calculation"
+                       class="sidebar-link @(currentController == "Settings" && currentAction == "Calculation" ? "active" : "")">
+                        <i class="bi bi-calculator"></i>
+                        <span>@T("System Calculation", "ការគណនា និងប្រូម៉ូសិន", "计算与促销", "Calculs & Promos")</span>
+                    </a>
+                }
+                @if (HasPerm("Users"))
+                {
+                    <a asp-controller="Users" asp-action="Index"
+                       class="sidebar-link @(currentController == "Users" ? "active" : "")">
+                        <i class="bi bi-people"></i>
+                        <span>@T("Users & Roles", "អ្នកប្រើប្រាស់ និងតួនាទី", "用户与权限", "Utilisateurs & Rôles")</span>
+                    </a>
+                }
+                @if (HasPerm("Logs"))
+                {
+                    <a asp-controller="Logs" asp-action="Index"
+                       class="sidebar-link @(currentController == "Logs" ? "active" : "")">
+                        <i class="bi bi-journal-check"></i>
+                        <span>@T("System Log", "កំណត់ត្រាប្រព័ន្ធ", "系统日志", "Journal système")</span>
+                    </a>
+                }
             </nav>
-
-            <div class="sidebar-footer">
-                Terminal #01 &bull; Group 7
-            </div>
         </aside>
 
         <!-- Main Workspace -->
         <div class="app-main">
-            <header class="app-topbar">
+            <header class="app-topbar d-flex align-items-center justify-content-between">
                 <div class="d-flex align-items-center gap-3">
                     <button type="button" class="btn btn-sm btn-outline-hairline d-lg-none" id="sidebarToggleBtn" aria-label="Open menu">
                         <i class="bi bi-list"></i>
                     </button>
                     <h1 class="topbar-title">@ViewData["Title"]</h1>
                 </div>
+                <div class="d-flex align-items-center gap-2 no-print">
+                    @if (!string.IsNullOrWhiteSpace(appSetting.SeasonTheme) && appSetting.SeasonTheme != "none")
+                    {
+                        var seasonLabel = appSetting.SeasonTheme switch
+                        {
+                            "christmas" => "🎄 Christmas",
+                            "khmer_new_year" => "🪷 Khmer New Year",
+                            "lunar_new_year" => "🏮 Lunar New Year",
+                            "halloween" => "🎃 Halloween",
+                            "valentine" => "💝 Valentine's",
+                            _ => ""
+                        };
+                        if (!string.IsNullOrEmpty(seasonLabel))
+                        {
+                            <span class="season-badge">@seasonLabel</span>
+                        }
+                    }
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <span class="small text-muted d-none d-sm-inline">@currentUserName (@currentRoleName)</span>
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                            <button type="submit" class="btn btn-sm btn-outline-hairline">Logout</button>
+                        </form>
+                    }
+                </div>
             </header>
+
+            <div id="seasonFxLayer" class="season-fx-layer no-print" aria-hidden="true"></div>
 
             <div id="appToastStack" class="toast-stack no-print">
                 @if (TempData["Success"] is string successMsg)
@@ -210,6 +317,7 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/i18n.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

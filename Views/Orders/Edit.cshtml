@@ -9,8 +9,8 @@
         name = p.Name,
         ruleType = p.RuleType,
         targetType = p.TargetType,
-        targetCategoryId = p.TargetCategoryId,
-        targetMenuItemId = p.TargetMenuItemId,
+        targetCategoryIds = p.ParsedCategoryIds,
+        targetMenuItemIds = p.ParsedMenuItemIds,
         discountValue = p.DiscountValue,
         buyQuantity = p.BuyQuantity,
         freeQuantity = p.FreeQuantity
@@ -36,6 +36,7 @@
       data-tax-rate="@setting.TaxRatePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)"
       data-service-rate="@setting.ServiceChargePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)"
       data-currency="@setting.CurrencySymbol"
+      data-exchange-rate="@setting.ExchangeRate.ToString(System.Globalization.CultureInfo.InvariantCulture)"
       data-rounding="@setting.RoundingMode"
       data-promotions="@promosJson">
     <input type="hidden" asp-for="Id" />
@@ -47,6 +48,12 @@
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                 <div class="filter-tabs">
                     <a href="#" class="filter-tab pos-cat-tab active" data-category="all">All</a>
+                    @if (activePromos.Any())
+                    {
+                        <a href="#" class="filter-tab pos-cat-tab" data-category="discount">
+                            Discounts <span class="num">(@activePromos.Count)</span>
+                        </a>
+                    }
                     @foreach (var cat in Model.Categories)
                     {
                         <a href="#" class="filter-tab pos-cat-tab" data-category="@cat.Id">@cat.Name</a>
@@ -58,25 +65,104 @@
                 </div>
             </div>
 
+            @{
+                var singleItemPromos = activePromos
+                    .Where(p => !(p.TargetType == "MenuItem" && p.ParsedMenuItemIds.Count > 1))
+                    .ToList();
+                var comboPromos = activePromos
+                    .Where(p => p.TargetType == "MenuItem" && p.ParsedMenuItemIds.Count > 1)
+                    .ToList();
+                var menuById = Model.AvailableMenuItems.ToDictionary(m => m.Id);
+            }
+
             <div class="pos-menu-grid">
+                @foreach (var combo in comboPromos)
+                {
+                    var comboItems = combo.ParsedMenuItemIds
+                        .Where(id => menuById.ContainsKey(id))
+                        .Select(id => menuById[id])
+                        .ToList();
+                    if (!comboItems.Any()) continue;
+
+                    var comboOrigPrice = comboItems.Sum(x => x.Price);
+                    var comboBadge = combo.RuleType switch
+                    {
+                        "PercentDiscount" => $"{combo.DiscountValue:0.##}% OFF",
+                        "FixedDiscount" => $"-{setting.FormatMoney(combo.DiscountValue)}",
+                        "BuyXGetYFree" => $"Buy {combo.BuyQuantity} Get {combo.FreeQuantity}",
+                        _ => "COMBO"
+                    };
+                    var comboDiscPrice = combo.RuleType switch
+                    {
+                        "PercentDiscount" => Math.Max(0m, comboOrigPrice * (1m - Math.Clamp(combo.DiscountValue, 0m, 100m) / 100m)),
+                        "FixedDiscount" => Math.Max(0m, comboOrigPrice - combo.DiscountValue),
+                        _ => comboOrigPrice
+                    };
+                    <button type="button"
+                            class="pos-dish-tile pos-combo-tile d-none"
+                            data-name="@combo.Name"
+                            data-item-ids="@string.Join(",", comboItems.Select(x => x.Id))">
+                        <div class="w-100">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div class="fw-semibold text-truncate" style="font-size: 13.5px;">@combo.Name</div>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle num" style="font-size: 10px;">@comboBadge</span>
+                            </div>
+                            <div class="small text-muted mt-1 text-truncate" title="@string.Join(" + ", comboItems.Select(x => x.Name))">
+                                @string.Join(" + ", comboItems.Select(x => x.Name))
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mt-2">
+                                <span class="small text-muted">Combo Deal</span>
+                                <span class="fw-semibold num">
+                                    @if (comboDiscPrice < comboOrigPrice)
+                                    {
+                                        <span class="text-muted text-decoration-line-through me-1 small">@setting.FormatMoney(comboOrigPrice)</span>
+                                    }
+                                    @setting.FormatMoney(comboDiscPrice)
+                                </span>
+                            </div>
+                        </div>
+                    </button>
+                }
+
                 @foreach (var item in Model.AvailableMenuItems)
                 {
                     var imgSrc = string.IsNullOrWhiteSpace(item.ImageUrl) ? "/images/menu/placeholder.svg" : item.ImageUrl;
+                    var matchingPromos = singleItemPromos.Where(p => p.TargetType switch
+                    {
+                        "Category" => p.ParsedCategoryIds.Contains(item.CategoryId),
+                        "MenuItem" => p.ParsedMenuItemIds.Contains(item.Id),
+                        _ => true
+                    }).ToList();
+                    var firstPromo = matchingPromos.FirstOrDefault();
+                    var promoBadge = firstPromo == null ? "" : firstPromo.RuleType switch
+                    {
+                        "PercentDiscount" => $"{firstPromo.DiscountValue:0.##}% OFF",
+                        "FixedDiscount" => $"-{setting.FormatMoney(firstPromo.DiscountValue)}",
+                        "BuyXGetYFree" => $"Buy {firstPromo.BuyQuantity} Get {firstPromo.FreeQuantity}",
+                        _ => "PROMO"
+                    };
                     <button type="button"
                             class="pos-dish-tile"
                             data-id="@item.Id"
                             data-name="@item.Name"
                             data-price="@item.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                            data-category="@item.CategoryId">
+                            data-category="@item.CategoryId"
+                            data-has-discount="@(matchingPromos.Any() ? "true" : "false")">
                         @if (setting.ShowDishImages)
                         {
                             <img src="@imgSrc" alt="@item.Name" class="pos-dish-img" />
                         }
                         <div class="w-100">
-                            <div class="fw-medium text-truncate" style="font-size: 13.5px;">@item.Name</div>
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div class="fw-medium text-truncate" style="font-size: 13.5px;">@item.Name</div>
+                                @if (!string.IsNullOrEmpty(promoBadge))
+                                {
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle num" style="font-size: 10px;">@promoBadge</span>
+                                }
+                            </div>
                             <div class="d-flex justify-content-between align-items-center mt-1">
                                 <span class="small text-muted">@(item.Category?.Name ?? "")</span>
-                                <span class="fw-semibold num">@setting.CurrencySymbol@item.Price.ToString("N2")</span>
+                                <span class="fw-semibold num">@setting.FormatMoney(item.Price)</span>
                             </div>
                         </div>
                     </button>

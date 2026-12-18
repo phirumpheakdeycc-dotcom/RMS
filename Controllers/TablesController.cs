@@ -5,6 +5,7 @@ using RestaurantManagement.Models;
 
 namespace RestaurantManagement.Controllers;
 
+[RestaurantManagement.Services.PermissionAuthorize("Tables")]
 public class TablesController : Controller
 {
     private readonly ApplicationDbContext _context;

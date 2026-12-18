@@ -9,13 +9,14 @@ namespace RestaurantManagement.Controllers;
 public class OrdersController : Controller
 {
     private readonly ApplicationDbContext _context;
-    private const int PageSize = 6;
+    private const int PageSize = 10;
 
     public OrdersController(ApplicationDbContext context)
     {
         _context = context;
     }
 
+    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
     public async Task<IActionResult> Index(
         OrderStatus? status,
         string? searchTerm,
@@ -98,6 +99,7 @@ public class OrdersController : Controller
         return View(viewModel);
     }
 
+    [RestaurantManagement.Services.PermissionAuthorize("Kitchen")]
     public async Task<IActionResult> Kitchen(string station = "food")
     {
         station = string.Equals(station, "drink", StringComparison.OrdinalIgnoreCase) ? "drink" : "food";
@@ -117,6 +119,7 @@ public class OrdersController : Controller
     }
 
     [HttpGet]
+    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
     public async Task<IActionResult> OrderModalData(int id)
     {
         var order = await _context.Orders
@@ -157,6 +160,7 @@ public class OrdersController : Controller
         });
     }
 
+    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
     public async Task<IActionResult> Details(int? id)
     {
         if (id == null) return NotFound();
@@ -171,6 +175,7 @@ public class OrdersController : Controller
         return View(order);
     }
 
+    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
     public async Task<IActionResult> Receipt(int? id)
     {
         if (id == null) return NotFound();
@@ -185,10 +190,11 @@ public class OrdersController : Controller
         return View(order);
     }
 
+    [RestaurantManagement.Services.PermissionAuthorize("POS")]
     public async Task<IActionResult> Create()
     {
         var setting = await GetAppSettingAsync();
-        var (dayStart, dayEnd) = GetBusinessDayRange(setting.OrderNumberResetTime);
+        var (dayStart, dayEnd) = GetBusinessDayRange(setting);
         var maxDaily = await _context.Orders
             .Where(o => o.OrderDate >= dayStart && o.OrderDate < dayEnd)
             .Select(o => (int?)o.DailyOrderNumber)
@@ -207,6 +213,7 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("POS")]
     public async Task<IActionResult> Create(OrderFormViewModel model)
     {
         var validItems = model.Items?
@@ -264,7 +271,7 @@ public class OrdersController : Controller
 
         await using var tx = await _context.Database.BeginTransactionAsync();
 
-        var (dayStart, dayEnd) = GetBusinessDayRange(setting.OrderNumberResetTime);
+        var (dayStart, dayEnd) = GetBusinessDayRange(setting);
         var maxDaily = await _context.Orders
             .Where(o => o.OrderDate >= dayStart && o.OrderDate < dayEnd)
             .Select(o => (int?)o.DailyOrderNumber)
@@ -314,6 +321,8 @@ public class OrdersController : Controller
         await _context.SaveChangesAsync();
         await tx.CommitAsync();
 
+        await RestaurantManagement.Services.AuditLogger.LogAsync(_context, HttpContext, "POS", "OrderPlaced", $"Placed Order {label} ({order.OrderType}, {order.PaymentMethod}, {order.TotalAmount:C2}).");
+
         TempData["Success"] = $"Order {label} paid ({order.TotalAmount:C2}) and sent to Kitchen.";
         if (lowStockNames.Any())
         {
@@ -322,6 +331,7 @@ public class OrdersController : Controller
         return RedirectToAction(nameof(Receipt), new { id = order.Id });
     }
 
+    [RestaurantManagement.Services.PermissionAuthorize("POS")]
     public async Task<IActionResult> Edit(int? id)
     {
         if (id == null) return NotFound();
@@ -362,6 +372,7 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("POS")]
     public async Task<IActionResult> Edit(int id, OrderFormViewModel model)
     {
         if (id != model.Id) return NotFound();
@@ -470,6 +481,7 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
     public async Task<IActionResult> Pay(int id)
     {
         var order = await _context.Orders
@@ -499,6 +511,8 @@ public class OrdersController : Controller
         await _context.SaveChangesAsync();
         await tx.CommitAsync();
 
+        await RestaurantManagement.Services.AuditLogger.LogAsync(_context, HttpContext, "Orders", "OrderPaid", $"Paid Order #{order.Id} ({order.TotalAmount:C2}).");
+
         TempData["Success"] = $"Order #{order.Id} paid ({order.TotalAmount:C2}).";
         if (lowStockNames.Any())
         {
@@ -509,6 +523,7 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
     public async Task<IActionResult> UpdateStatus(int id, OrderStatus newStatus, string? returnTo, OrderStatus? status, string? searchTerm, string viewMode = "table", int page = 1)
     {
         var order = await _context.Orders
@@ -579,6 +594,7 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("Kitchen")]
     public async Task<IActionResult> StartStationPrep(int id, string station = "food")
     {
         station = string.Equals(station, "drink", StringComparison.OrdinalIgnoreCase) ? "drink" : "food";
@@ -602,6 +618,7 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("Kitchen")]
     public async Task<IActionResult> BackToStationPending(int id, string station = "food")
     {
         station = string.Equals(station, "drink", StringComparison.OrdinalIgnoreCase) ? "drink" : "food";
@@ -625,6 +642,7 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("Kitchen")]
     public async Task<IActionResult> MarkItemsReady(int id, int[]? selectedItemIds, string station = "food")
     {
         station = string.Equals(station, "drink", StringComparison.OrdinalIgnoreCase) ? "drink" : "food";
@@ -663,6 +681,7 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("Kitchen")]
     public async Task<IActionResult> CompleteReadyItems(int id, string station = "food")
     {
         station = string.Equals(station, "drink", StringComparison.OrdinalIgnoreCase) ? "drink" : "food";
@@ -701,6 +720,7 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("Kitchen")]
     public async Task<IActionResult> BackFromReady(int id, string station = "food")
     {
         station = string.Equals(station, "drink", StringComparison.OrdinalIgnoreCase) ? "drink" : "food";
@@ -722,6 +742,7 @@ public class OrdersController : Controller
         return RedirectToAction(nameof(Kitchen), new { station });
     }
 
+    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
     public async Task<IActionResult> Delete(int? id)
     {
         if (id == null) return NotFound();
@@ -738,6 +759,7 @@ public class OrdersController : Controller
 
     [HttpPost, ActionName("Delete")]
     [ValidateAntiForgeryToken]
+    [RestaurantManagement.Services.PermissionAuthorize("Orders")]
     public async Task<IActionResult> DeleteConfirmed(int id, string? cancelNote)
     {
         var order = await _context.Orders.FindAsync(id);
@@ -792,6 +814,7 @@ public class OrdersController : Controller
         await tx.CommitAsync();
 
         var callNum = (order.DailyOrderNumber > 0 ? order.DailyOrderNumber : order.Id).ToString("D2");
+        await RestaurantManagement.Services.AuditLogger.LogAsync(_context, HttpContext, "Orders", "OrderCanceled", $"Canceled Order #{callNum} (Refunded: {wasPaid}, Note: {order.CancelNote}).");
         TempData["Success"] = wasPaid
             ? $"Order #{callNum} canceled and refunded ({order.TotalAmount:C2})."
             : $"Order #{callNum} canceled.";
@@ -899,16 +922,21 @@ public class OrdersController : Controller
         return await _context.AppSettings.AsNoTracking().FirstOrDefaultAsync() ?? new AppSetting();
     }
 
-    private static (DateTime Start, DateTime End) GetBusinessDayRange(string? resetTimeStr)
+    private static (DateTime Start, DateTime End) GetBusinessDayRange(AppSetting setting)
     {
-        if (!TimeSpan.TryParse(resetTimeStr, out var resetSpan))
+        if (!TimeSpan.TryParse(setting.OrderNumberResetTime, out var resetSpan))
         {
             resetSpan = TimeSpan.Zero;
         }
         var now = DateTime.Now;
         var todayReset = now.Date.Add(resetSpan);
         var start = now >= todayReset ? todayReset : todayReset.AddDays(-1);
-        return (start, start.AddDays(1));
+        var end = start.AddDays(1);
+        if (setting.OrderNumberResetAt.HasValue && setting.OrderNumberResetAt.Value > start)
+        {
+            start = setting.OrderNumberResetAt.Value;
+        }
+        return (start, end);
     }
 
     private async Task<(decimal Subtotal, decimal DiscountAmount, decimal TaxAndServiceAmount, decimal GrandTotal)>
@@ -927,12 +955,50 @@ public class OrdersController : Controller
         decimal promoDiscount = 0m;
         foreach (var promo in activePromos)
         {
+            var catIds = promo.ParsedCategoryIds;
+            var itemIds = promo.ParsedMenuItemIds;
+
+            // Multi-item MenuItem promotion = Combo: discount applies ONLY when all items in the combo are present
+            if (promo.TargetType == "MenuItem" && itemIds.Count > 1)
+            {
+                var qtyByItem = orderItems
+                    .GroupBy(oi => oi.MenuItemId)
+                    .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+
+                var comboCount = itemIds.Min(id => qtyByItem.TryGetValue(id, out var q) ? q : 0);
+                if (comboCount <= 0) continue;
+
+                var priceByItem = orderItems
+                    .GroupBy(oi => oi.MenuItemId)
+                    .ToDictionary(g => g.Key, g => g.First().UnitPrice);
+
+                var singleComboPrice = itemIds.Sum(id => priceByItem.TryGetValue(id, out var p) ? p : 0m);
+                var comboSub = comboCount * singleComboPrice;
+
+                if (promo.RuleType == "PercentDiscount")
+                {
+                    promoDiscount += comboSub * (Math.Clamp(promo.DiscountValue, 0m, 100m) / 100m);
+                }
+                else if (promo.RuleType == "FixedDiscount")
+                {
+                    promoDiscount += Math.Min(comboSub, comboCount * Math.Max(0m, promo.DiscountValue));
+                }
+                else if (promo.RuleType == "BuyXGetYFree")
+                {
+                    var buyQ = Math.Max(1, promo.BuyQuantity);
+                    var freeQ = Math.Max(1, promo.FreeQuantity);
+                    var freeSets = (comboCount / (buyQ + freeQ)) * freeQ;
+                    promoDiscount += freeSets * singleComboPrice;
+                }
+                continue;
+            }
+
             var matching = orderItems.Where(oi => promo.TargetType switch
             {
-                "Category" => promo.TargetCategoryId.HasValue &&
+                "Category" => catIds.Any() &&
                               menuItemsMap.TryGetValue(oi.MenuItemId, out var m) &&
-                              m.CategoryId == promo.TargetCategoryId.Value,
-                "MenuItem" => promo.TargetMenuItemId.HasValue && oi.MenuItemId == promo.TargetMenuItemId.Value,
+                              catIds.Contains(m.CategoryId),
+                "MenuItem" => itemIds.Any() && itemIds.Contains(oi.MenuItemId),
                 _ => true
             }).ToList();
 
@@ -949,11 +1015,18 @@ public class OrdersController : Controller
             }
             else if (promo.RuleType == "BuyXGetYFree")
             {
-                var bundleSize = Math.Max(1, promo.BuyQuantity) + Math.Max(1, promo.FreeQuantity);
-                foreach (var oi in matching)
+                var buyQ = Math.Max(1, promo.BuyQuantity);
+                var freeQ = Math.Max(1, promo.FreeQuantity);
+                var bundleSize = buyQ + freeQ;
+                var totalQty = matching.Sum(oi => oi.Quantity);
+                var freeUnitsRemaining = (totalQty / bundleSize) * freeQ;
+
+                foreach (var oi in matching.OrderBy(x => x.UnitPrice))
                 {
-                    var freeUnits = (oi.Quantity / bundleSize) * Math.Max(1, promo.FreeQuantity);
-                    promoDiscount += freeUnits * oi.UnitPrice;
+                    if (freeUnitsRemaining <= 0) break;
+                    var take = Math.Min(oi.Quantity, freeUnitsRemaining);
+                    promoDiscount += take * oi.UnitPrice;
+                    freeUnitsRemaining -= take;
                 }
             }
         }

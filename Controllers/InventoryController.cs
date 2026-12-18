@@ -6,6 +6,7 @@ using RestaurantManagement.Models.ViewModels;
 
 namespace RestaurantManagement.Controllers;
 
+[RestaurantManagement.Services.PermissionAuthorize("Inventory")]
 public class InventoryController : Controller
 {
     private readonly ApplicationDbContext _context;
