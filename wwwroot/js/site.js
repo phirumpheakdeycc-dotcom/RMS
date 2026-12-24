@@ -157,10 +157,16 @@
         function toggleOrderTypeFields() {
             if (!orderTypeSelect) return;
             const val = orderTypeSelect.value; // 0 = DineIn, 1 = Takeaway, 2 = Delivery
-            if (val === "2") {
-                if (deliveryGroup) deliveryGroup.classList.remove("d-none");
-            } else {
-                if (deliveryGroup) deliveryGroup.classList.add("d-none");
+            if (tableSelectGroup) {
+                if (val === "0") {
+                    tableSelectGroup.classList.remove("d-none");
+                } else {
+                    tableSelectGroup.classList.add("d-none");
+                    if (diningTableSelect) diningTableSelect.value = "";
+                }
+            }
+            if (deliveryGroup) {
+                deliveryGroup.classList.toggle("d-none", val !== "2");
             }
         }
 

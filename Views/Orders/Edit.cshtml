@@ -184,6 +184,17 @@
                 <select asp-for="OrderType" asp-items="@(Html.GetEnumSelectList<OrderType>().Where(x => x.Value != ((int)OrderType.Delivery).ToString()))" class="form-select"></select>
             </div>
 
+            <div class="mb-3" id="posTableGroup">
+                <label asp-for="DiningTableId" class="form-label">Table</label>
+                <select asp-for="DiningTableId" class="form-select">
+                    <option value="">-- Select Table (Optional) --</option>
+                    @foreach (var tbl in Model.AvailableTables)
+                    {
+                        <option value="@tbl.Id">@tbl.TableNumber &middot; @tbl.Zone (@tbl.Seats seats) &mdash; @tbl.Status</option>
+                    }
+                </select>
+            </div>
+
             <!-- Live Ticket Items -->
             <div class="border-top pt-2 mb-3">
                 <div id="posEmptyTicket" class="text-center py-4 small text-muted">

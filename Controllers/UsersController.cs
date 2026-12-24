@@ -50,9 +50,16 @@ public class UsersController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        if (!await _context.AppRoles.AnyAsync(r => r.Id == roleId))
+        var targetRole = await _context.AppRoles.FindAsync(roleId);
+        if (targetRole == null)
         {
             TempData["Error"] = "Selected role does not exist.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (targetRole.IsSystem && await _context.AppUsers.AnyAsync(u => u.Role != null && u.Role.IsSystem))
+        {
+            TempData["Error"] = "Only one Admin user is allowed.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -76,7 +83,7 @@ public class UsersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> EditUser(int id, string fullName, int roleId, string? newPassword)
     {
-        var user = await _context.AppUsers.FindAsync(id);
+        var user = await _context.AppUsers.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound();
 
         if (string.IsNullOrWhiteSpace(fullName))
@@ -86,7 +93,22 @@ public class UsersController : Controller
         }
 
         user.FullName = fullName.Trim();
-        user.RoleId = roleId;
+        var isAdminUser = string.Equals(user.Username, "admin", StringComparison.OrdinalIgnoreCase) || (user.Role?.IsSystem == true);
+        if (!isAdminUser)
+        {
+            var newRole = await _context.AppRoles.FindAsync(roleId);
+            if (newRole == null)
+            {
+                TempData["Error"] = "Selected role does not exist.";
+                return RedirectToAction(nameof(Index));
+            }
+            if (newRole.IsSystem && await _context.AppUsers.AnyAsync(u => u.Id != id && u.Role != null && u.Role.IsSystem))
+            {
+                TempData["Error"] = "Only one Admin user is allowed.";
+                return RedirectToAction(nameof(Index));
+            }
+            user.RoleId = roleId;
+        }
         if (!string.IsNullOrWhiteSpace(newPassword))
         {
             user.PasswordHash = PasswordHelper.HashPassword(newPassword);
@@ -101,8 +123,14 @@ public class UsersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleUserActive(int id)
     {
-        var user = await _context.AppUsers.FindAsync(id);
+        var user = await _context.AppUsers.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound();
+
+        if (string.Equals(user.Username, "admin", StringComparison.OrdinalIgnoreCase) || (user.Role?.IsSystem == true))
+        {
+            TempData["Error"] = "The System Admin account cannot be disabled.";
+            return RedirectToAction(nameof(Index));
+        }
 
         var currentIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (int.TryParse(currentIdStr, out var currentId) && currentId == id)
@@ -121,8 +149,14 @@ public class UsersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteUser(int id)
     {
-        var user = await _context.AppUsers.FindAsync(id);
+        var user = await _context.AppUsers.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound();
+
+        if (string.Equals(user.Username, "admin", StringComparison.OrdinalIgnoreCase) || (user.Role?.IsSystem == true))
+        {
+            TempData["Error"] = "The System Admin account cannot be deleted.";
+            return RedirectToAction(nameof(Index));
+        }
 
         var currentIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (int.TryParse(currentIdStr, out var currentId) && currentId == id)

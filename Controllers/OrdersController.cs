@@ -279,8 +279,15 @@ public class OrdersController : Controller
 
         var dailyNumber = maxDaily + 1;
         var label = $"#{dailyNumber:D2}";
-        var tableOrRider = model.OrderType == OrderType.Delivery && !string.IsNullOrWhiteSpace(model.TableOrRider)
-            ? model.TableOrRider.Trim()
+
+        DiningTable? selectedTable = null;
+        if (model.OrderType == OrderType.DineIn && model.DiningTableId.HasValue)
+        {
+            selectedTable = await _context.DiningTables.FindAsync(model.DiningTableId.Value);
+        }
+
+        var tableOrRider = selectedTable != null
+            ? $"{selectedTable.TableNumber} · {label}"
             : label;
 
         var paymentMethod = string.IsNullOrWhiteSpace(model.PaymentMethod) ? "Cash" : model.PaymentMethod.Trim();
@@ -296,7 +303,7 @@ public class OrdersController : Controller
             CustomerName = $"Order {label}",
             CustomerEmail = model.CustomerEmail,
             OrderType = model.OrderType,
-            DiningTableId = null,
+            DiningTableId = selectedTable?.Id,
             TableOrRider = tableOrRider,
             Priority = OrderPriority.Medium,
             Status = OrderStatus.Pending,
@@ -316,6 +323,12 @@ public class OrdersController : Controller
 
         _context.Orders.Add(order);
         await _context.SaveChangesAsync();
+
+        if (selectedTable != null)
+        {
+            selectedTable.Status = TableStatus.Occupied;
+            selectedTable.ActiveOrderId = order.Id;
+        }
 
         var lowStockNames = await DeductStockForOrderAsync(order);
         await _context.SaveChangesAsync();
@@ -463,10 +476,30 @@ public class OrdersController : Controller
         var (_, discountAmount, taxAndServiceAmount, grandTotal) =
             await CalculateOrderTotalsAsync(newOrderItems, menuItemsMap, discountPercent, setting);
 
+        var label = $"#{(order.DailyOrderNumber > 0 ? order.DailyOrderNumber : order.Id):D2}";
+        var oldTableId = order.DiningTableId;
+
+        DiningTable? selectedTable = null;
+        if (model.OrderType == OrderType.DineIn && model.DiningTableId.HasValue)
+        {
+            selectedTable = await _context.DiningTables.FindAsync(model.DiningTableId.Value);
+        }
+
         order.OrderType = model.OrderType;
-        order.TableOrRider = model.OrderType == OrderType.Delivery && !string.IsNullOrWhiteSpace(model.TableOrRider)
-            ? model.TableOrRider.Trim()
-            : $"#{(order.DailyOrderNumber > 0 ? order.DailyOrderNumber : order.Id):D2}";
+        order.DiningTableId = selectedTable?.Id;
+        order.TableOrRider = selectedTable != null
+            ? $"{selectedTable.TableNumber} · {label}"
+            : label;
+
+        if (oldTableId.HasValue && oldTableId != order.DiningTableId)
+        {
+            await ReleaseTableForOrderAsync(order.Id);
+        }
+        if (selectedTable != null)
+        {
+            selectedTable.Status = TableStatus.Occupied;
+            selectedTable.ActiveOrderId = order.Id;
+        }
         order.Subtotal = subtotal;
         order.DiscountPercent = discountPercent;
         order.DiscountAmount = discountAmount;
@@ -534,7 +567,7 @@ public class OrdersController : Controller
         await using var tx = await _context.Database.BeginTransactionAsync();
         order.Status = newStatus;
 
-        if (newStatus == OrderStatus.Served || newStatus == OrderStatus.Paid || newStatus == OrderStatus.Canceled)
+        if (newStatus == OrderStatus.Canceled)
         {
             await ReleaseTableForOrderAsync(order.Id);
         }
@@ -703,7 +736,6 @@ public class OrdersController : Controller
         if (order.Status == OrderStatus.Served)
         {
             await using var tx = await _context.Database.BeginTransactionAsync();
-            await ReleaseTableForOrderAsync(order.Id);
             await DeductStockForOrderAsync(order);
             await _context.SaveChangesAsync();
             await tx.CommitAsync();
@@ -896,8 +928,23 @@ public class OrdersController : Controller
 
         foreach (var table in tables)
         {
-            table.Status = TableStatus.Available;
-            table.ActiveOrderId = null;
+            var otherActive = await _context.Orders
+                .Where(o => o.Id != orderId &&
+                            o.DiningTableId == table.Id &&
+                            (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Preparing || o.Status == OrderStatus.Ready))
+                .OrderByDescending(o => o.OrderDate)
+                .FirstOrDefaultAsync();
+
+            if (otherActive != null)
+            {
+                table.Status = TableStatus.Occupied;
+                table.ActiveOrderId = otherActive.Id;
+            }
+            else
+            {
+                table.Status = TableStatus.Available;
+                table.ActiveOrderId = null;
+            }
         }
     }
 
@@ -906,7 +953,7 @@ public class OrdersController : Controller
         model.AvailableMenuItems = await GetAvailableMenuItemsAsync(includeExistingIds);
         model.Categories = await _context.Categories.OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name).ToListAsync();
         model.AvailableTables = await _context.DiningTables
-            .Where(t => t.Status == TableStatus.Available || (model.DiningTableId.HasValue && t.Id == model.DiningTableId.Value))
+            .Where(t => t.Status == TableStatus.Available || t.Status == TableStatus.Occupied || (model.DiningTableId.HasValue && t.Id == model.DiningTableId.Value))
             .OrderBy(t => t.TableNumber)
             .ToListAsync();
 

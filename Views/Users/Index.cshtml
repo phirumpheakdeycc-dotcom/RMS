@@ -27,6 +27,7 @@
             <tbody>
                 @foreach (var user in Model)
                 {
+                    var isAdminUser = string.Equals(user.Username, "admin", StringComparison.OrdinalIgnoreCase) || (user.Role?.IsSystem == true);
                     <tr>
                         <td class="fw-medium">@user.FullName</td>
                         <td class="num text-muted">@user.Username</td>
@@ -40,21 +41,24 @@
                         <td class="text-end">
                             <div class="d-inline-flex align-items-center gap-1">
                                 <button type="button" class="btn btn-sm btn-outline-hairline"
-                                        onclick="openEditUserModal(@user.Id, '@user.Username', '@user.FullName.Replace("'", "\\'")', @user.RoleId)">
+                                        onclick="openEditUserModal(@user.Id, '@user.Username', '@user.FullName.Replace("'", "\\'")', @user.RoleId, @(isAdminUser ? "true" : "false"))">
                                     Edit
                                 </button>
-                                <form asp-action="ToggleUserActive" method="post" class="m-0"
-                                      data-confirm="@(user.IsActive ? $"Disable user \"{user.Username}\"?" : $"Enable user \"{user.Username}\"?")">
-                                    <input type="hidden" name="id" value="@user.Id" />
-                                    <button type="submit" class="btn btn-sm btn-outline-hairline">
-                                        @(user.IsActive ? "Disable" : "Enable")
-                                    </button>
-                                </form>
-                                <form asp-action="DeleteUser" method="post" class="m-0"
-                                      data-confirm="@($"Delete user \"{user.Username}\"?")" data-confirm-danger="true">
-                                    <input type="hidden" name="id" value="@user.Id" />
-                                    <button type="submit" class="btn btn-sm btn-outline-hairline text-danger">Delete</button>
-                                </form>
+                                @if (!isAdminUser)
+                                {
+                                    <form asp-action="ToggleUserActive" method="post" class="m-0"
+                                          data-confirm="@(user.IsActive ? $"Disable user \"{user.Username}\"?" : $"Enable user \"{user.Username}\"?")">
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-hairline">
+                                            @(user.IsActive ? "Disable" : "Enable")
+                                        </button>
+                                    </form>
+                                    <form asp-action="DeleteUser" method="post" class="m-0"
+                                          data-confirm="@($"Delete user \"{user.Username}\"?")" data-confirm-danger="true">
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-hairline text-danger">Delete</button>
+                                    </form>
+                                }
                             </div>
                         </td>
                     </tr>
@@ -152,7 +156,7 @@
                     <div>
                         <label class="form-label">Role</label>
                         <select name="roleId" class="form-select" required>
-                            @foreach (var r in roles)
+                            @foreach (var r in roles.Where(x => !x.IsSystem))
                             {
                                 <option value="@r.Id">@r.Name</option>
                             }
@@ -185,10 +189,11 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Role</label>
+                        <input type="hidden" id="editUserRoleHidden" name="roleId" disabled />
                         <select id="editUserRoleId" name="roleId" class="form-select" required>
                             @foreach (var r in roles)
                             {
-                                <option value="@r.Id">@r.Name</option>
+                                <option value="@r.Id" data-is-system="@(r.IsSystem ? "true" : "false")">@r.Name</option>
                             }
                         </select>
                     </div>
@@ -264,11 +269,26 @@
             document.getElementById("roleDelConfirm_" + id)?.classList.add("d-none");
             document.getElementById("roleDelBtn_" + id)?.classList.remove("d-none");
         }
-        function openEditUserModal(id, username, fullName, roleId) {
+        function openEditUserModal(id, username, fullName, roleId, isAdmin) {
             document.getElementById("editUserId").value = id;
             document.getElementById("editUserUsername").textContent = username;
             document.getElementById("editUserFullName").value = fullName;
-            document.getElementById("editUserRoleId").value = roleId;
+            const roleSelect = document.getElementById("editUserRoleId");
+            const roleHidden = document.getElementById("editUserRoleHidden");
+            Array.from(roleSelect.options).forEach(opt => {
+                const isSys = opt.getAttribute("data-is-system") === "true";
+                opt.hidden = !isAdmin && isSys;
+                opt.disabled = !isAdmin && isSys;
+            });
+            roleSelect.value = roleId;
+            if (isAdmin) {
+                roleSelect.disabled = true;
+                roleHidden.disabled = false;
+                roleHidden.value = roleId;
+            } else {
+                roleSelect.disabled = false;
+                roleHidden.disabled = true;
+            }
             new bootstrap.Modal(document.getElementById("editUserModal")).show();
         }
     </script>
